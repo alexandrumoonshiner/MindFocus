@@ -1,0 +1,13 @@
+{
+  "name": "mind-focus",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline-first, event-based personal intention and action manager",
+  "scripts": {
+    "test": "node --test tests/core.test.mjs tests/static.test.mjs tests/ui-smoke.test.mjs",
+    "test:browser": "node tests/browser.test.mjs"
+  },
+  "engines": {"node": ">=24"},
+  "devDependencies": {"playwright": "^1.58.0"}
+}
