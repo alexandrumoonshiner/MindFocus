@@ -1,5 +1,5 @@
 /* Only authenticated ciphertext is transmitted. Browser Web Crypto; no external dependencies. */
-import {validateBundle} from './core.mjs';
+import {validateBundle} from './core.mjs?v=1.1.0';
 const ITER=600000, ENC=new TextEncoder(),DEC=new TextDecoder('utf-8',{fatal:true});
 const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=0x4000)s+=String.fromCharCode(...bytes.subarray(i,i+0x4000));return btoa(s);};
 const unb64=s=>{if(typeof s!=='string'||s.length>30_000_000)throw new Error('Invalid encrypted data.');return Uint8Array.from(atob(s),c=>c.charCodeAt(0));};

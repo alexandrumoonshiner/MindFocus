@@ -1,6 +1,6 @@
-const CACHE='mindfocus-shell-v1.0.0-1';
-const ASSETS=['./','./index.html','./styles.css','./app.mjs','./core.mjs','./storage.mjs','./crypto.mjs','./sync.mjs','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png','./icons/apple-touch-icon.png'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
+const CACHE='mindfocus-shell-v1.1.0-1';
+const ASSETS=['./','./index.html','./styles.css?v=1.1.0','./app.mjs?v=1.1.0','./core.mjs?v=1.1.0','./storage.mjs?v=1.1.0','./crypto.mjs?v=1.1.0','./sync.mjs?v=1.1.0','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png','./icons/apple-touch-icon.png'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('mindfocus-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
  const u=new URL(e.request.url);

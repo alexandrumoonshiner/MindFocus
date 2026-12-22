@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MIN,emptyBundle,canonical,mergeBundles,projectPlan,projectSessions,timeline,currentState,totals,historyFor,suggestContext,DEFAULT_SETTINGS,exportMarkdown,localDateKey,validateBundle} from '../core.mjs';
+import {MIN,emptyBundle,canonical,mergeBundles,projectPlan,projectSessions,timeline,currentState,totals,historyFor,suggestContext,DEFAULT_SETTINGS,exportMarkdown,localDateKey,validateBundle,migrateBundle,VERSION,reflectionTarget,reflectionsForRow,projectReflections,pendingChecks,residentTimer,createExpiryMonitor} from '../core.mjs';
 import {encrypt,decrypt,decodeBundle} from '../crypto.mjs';
 import {synchronize} from '../sync.mjs';
 const m=MIN,T=new Date(2026,11,22,9).getTime();
@@ -69,7 +69,7 @@ test('History excludes unrecorded overnight gaps and exports all categories and 
  const md=exportMarkdown([r,re,reset],day,tomorrow,T+14*60*m);assert.match(md,/Read a book/);assert.match(md,/Until now: Before/);assert.match(md,/Cool-off/);
 });
 test('Bundle validation rejects invalid data before projection or upload',()=>{
- assert.throws(()=>validateBundle({schemaVersion:2,events:[],conflicts:[]}));
+ assert.throws(()=>validateBundle({schemaVersion:99,events:[],conflicts:[]}));
  assert.throws(()=>validateBundle(bundle({...session('Rest',T,15),plannedMinutes:99})));
 });
 test('Authenticated encryption, unique IV/salt, wrong password and tamper rejection',async()=>{
@@ -122,4 +122,102 @@ test('GitHub API client enforces private repo, uses SHA, reads encrypted base64,
  assert(requests[1].url.includes('/contents/folder/data.enc.json?ref=main'));
  const pub=createGithubClient(connection,'test-only-token',async()=>new Response(JSON.stringify({private:false}),{status:200}));
  await assert.rejects(pub.verify(),/private/);
+});
+
+const newEvent=(kind,time,fields={},dev='PC')=>({...event(kind,time,fields,dev),schemaVersion:VERSION});
+const modernSession=(type,t,min,fields={},dev='PC')=>({...session(type,t,min,fields,dev),schemaVersion:VERSION});
+test('v1 to v2 migration preserves every legacy event and rejects future schemas',()=>{
+ const f=session('Focus',T,30),r=session('Rest',T+40*m,15),n=event('RestRecorded',T+56*m,{sessionId:r.sessionId,narrative:'Legacy reflection'});
+ const old={schemaVersion:1,events:[f,r,n],conflicts:[]};const fresh=migrateBundle(old);
+ assert.equal(fresh.schemaVersion,2);assert.deepEqual(fresh.events,old.events);assert.deepEqual(migrateBundle(fresh),fresh);
+ assert.equal(mergeBundles(old,fresh).events.length,3);assert.equal(pendingChecks(projectSessions(fresh.events,T+60*m)).length,0);
+ assert.throws(()=>migrateBundle({schemaVersion:3,events:[],conflicts:[]}));
+ assert.throws(()=>validateBundle({schemaVersion:1,events:[modernSession('Between',T,210)],conflicts:[]}));
+ const h=historyFor(fresh.events,localDateKey(T),localDateKey(T+24*60*m),T+60*m);
+ assert.equal(h.reflections[0].text,'Legacy reflection');
+});
+test('Between is ATL Conscious for 210 minutes, custom title, natural and early end',()=>{
+ const b=modernSession('Between',T,210,{labelSnapshot:'Sala end to end'});
+ assert.equal(currentState([b],T+60*m).session.category,'Conscious');
+ const end=newEvent('SessionEnded',T+180*m,{sessionId:b.sessionId,reason:'manual'});
+ assert.deepEqual(timeline([b],T,T+220*m,T+220*m).rows.map(r=>[r.type,(r.end-r.start)/m]),[['Between',210],['Cool-off',5],['Unaccounted',5]]);
+ assert.deepEqual(timeline([b,end],T,T+220*m,T+220*m).rows.map(r=>[r.type,(r.end-r.start)/m]),[['Between',180],['Unaccounted',40]]);
+ assert.equal(mergeBundles(bundle(b)).events[0].labelSnapshot,'Sala end to end');
+});
+test('Resident countdown and elapsed remain based on absolute timestamps',()=>{
+ const f=modernSession('Focus',T,30);
+ assert.deepEqual(residentTimer(currentState([f],T+12*m),T+12*m),{label:'FOCUS',category:'Productive',ms:18*m,countdown:true});
+ assert.equal(residentTimer(currentState([f],T+32*m),T+32*m).ms,3*m);
+ const x=residentTimer(currentState([f],T+75*m),T+75*m);
+ assert.equal(x.label,'UNACCOUNTED');assert.equal(x.ms,40*m);assert.equal(x.countdown,false);
+ const reset=newEvent('Reset',T+32*m,{untilNow:'a',fromNow:'b'});
+ assert.equal(residentTimer(currentState([f,reset],T+36*m),T+36*m).ms,4*m);
+});
+test('Session Check and deferral are metadata only; most recent edit wins, first at equal instant',()=>{
+ const f=modernSession('Focus',T,30),at=T+60*m,p=projectSessions([f],at);
+ assert.equal(pendingChecks(p).length,1);assert.equal(pendingChecks(p)[0].checkStatus,'Unverified');
+ const later=newEvent('SessionCheckDeferred',T+36*m,{sessionId:f.sessionId});
+ assert.equal(pendingChecks(projectSessions([f,later],at)).length,0);
+ const checked=newEvent('SessionChecked',T+40*m,{sessionId:f.sessionId,checkStatus:'On Track'},'A-PC');
+ const duplicate=newEvent('SessionChecked',T+40*m,{sessionId:f.sessionId,checkStatus:'Off Track'},'B-phone');
+ const revised=newEvent('SessionChecked',T+45*m,{sessionId:f.sessionId,checkStatus:'Partially On Track'},'B-phone');
+ assert.equal(projectSessions([f,checked,duplicate],at).sessions[0].checkStatus,'On Track');
+ assert.equal(projectSessions([f,checked,duplicate,revised],at).sessions[0].checkStatus,'Partially On Track');
+ assert.equal(projectSessions([f,checked,duplicate,revised],at).sessions[0].end,T+30*m);
+ assert.deepEqual(totals(timeline([f,later,checked,duplicate,revised],T,at,at).rows),totals(timeline([f],T,at,at).rows));
+});
+test('Gap reflections keep immutable original anchors after sync splits, exports once, independent notes survive',()=>{
+ const f=modernSession('Focus',T,30),at=T+60*m;
+ const row=timeline([f],T,at,at).rows.at(-1),target=reflectionTarget(row);
+ const ref=newEvent('BlockReflected',at,{reflectionId:'gap-note',target,text:'Original note'});
+ const b=modernSession('Between',T+40*m,10,{labelSnapshot:'Travel'},'phone');
+ const second=newEvent('BlockReflected',at+1,{reflectionId:'independent',target,text:'Independent note'},'phone');
+ const edit=newEvent('BlockReflected',at+2,{reflectionId:'gap-note',target:{...target,start:T+42*m},text:'Revised note'},'phone');
+ const end=at+3*m,day=localDateKey(T),to=localDateKey(T+24*60*m);
+ const merged=mergeBundles(bundle(f,ref),bundle(b,second,edit));
+ const h=historyFor(merged.events,day,to,end,true),refs=h.reflections;
+ assert.equal(refs.length,2);assert.deepEqual(refs.find(x=>x.reflectionId==='gap-note').target,target);
+ assert(h.rows.filter(r=>reflectionsForRow(refs,r).some(x=>x.reflectionId==='gap-note')).length>=3);
+ assert.deepEqual(totals(h.rows),historyFor([f,b],day,to,end,true).totals);
+ const md=exportMarkdown(merged.events,day,to,end,true);assert.equal(md.split('Revised note').length,2);assert.equal(md.split('Independent note').length,2);
+});
+test('Cool-off reflection is independent from active session, orphan preserved after remote truncation',()=>{
+ const f=modernSession('Focus',T,30),at=T+60*m;
+ const cool=timeline([f],T,at,at).rows[1],ref=newEvent('BlockReflected',at,{reflectionId:'cool-note',target:reflectionTarget(cool),text:'Quiet'});
+ const early=newEvent('SessionEnded',T+25*m,{sessionId:f.sessionId,reason:'manual'},'phone');
+ const h=historyFor([f,ref,early],localDateKey(T),localDateKey(T+24*60*m),at,true);
+ assert.equal(h.orphanReflections.length,1);assert.equal(h.orphanReflections[0].text,'Quiet');
+ assert.match(exportMarkdown([f,ref,early],localDateKey(T),localDateKey(T+24*60*m),at,true),/Quiet/);
+});
+test('Legacy Rest reflection can be edited without duplicating text or changing interval',()=>{
+ const r=session('Rest',T,15),legacy=event('RestRecorded',T+21*m,{sessionId:r.sessionId,narrative:'Old rest text'});
+ const sessions=projectSessions([r,legacy],T+25*m).sessions;
+ const ref=projectReflections([r,legacy],sessions,T+25*m)[0];
+ const edit=newEvent('BlockReflected',T+26*m,{reflectionId:ref.reflectionId,target:ref.target,text:'New rest text'});
+ const md=exportMarkdown([r,legacy,edit],localDateKey(T),localDateKey(T+24*60*m),T+30*m);
+ assert.match(md,/New rest text/);assert(!md.includes('Old rest text'));
+});
+test('Foreground expiration monitor emits once for each of the seven timers and ignores suspension/manual end',()=>{
+ for(const type of ['Intention','Start','Focus','Switch','Between','Break','Rest']){
+  const duration={Intention:15,Start:5,Break:5,Rest:15}[type]||30,f=modernSession(type,T,duration),end=T+duration*m,monitor=createExpiryMonitor();
+  assert.equal(monitor(currentState([f],end-500),end-500),false);assert.equal(monitor(currentState([f],end+100),end+100),true);assert.equal(monitor(currentState([f],end+101),end+101),false);
+  const hidden=createExpiryMonitor();hidden(currentState([f],end-500),end-500);hidden(currentState([f],end-200),end-200,false);assert.equal(hidden(currentState([f],end+100),end+100),false);
+  const manual=newEvent('SessionEnded',end-100,{sessionId:f.sessionId,reason:'manual'}),m2=createExpiryMonitor();m2(currentState([f],end-500),end-500);assert.equal(m2(currentState([f,manual],end+100),end+100),false);
+ }
+});
+test('Remote schema 1 migrates to schema 2 with no duplicate events, then repeat sync does not write',async()=>{
+ const b={schemaVersion:1,events:[ach('A')],conflicts:[]},secret='test legacy secret',remote={sha:'old',envelope:await encrypt(b,secret)};
+ let puts=0;const client={verify:async()=>{},get:async()=>remote,put:async(envelope,sha)=>{assert.equal(sha,remote.sha);remote.envelope=envelope;remote.sha='new';puts++;return{ok:true,sha:'new'};}};
+ const result=await synchronize({client,secret,readLocal:async()=>b});assert.equal(puts,1);assert.equal(result.bundle.schemaVersion,2);
+ assert.deepEqual(result.bundle.events,b.events);assert.equal((await decodeBundle(remote.envelope,secret)).schemaVersion,2);
+ await synchronize({client,secret,readLocal:async()=>result.bundle});assert.equal(puts,1);
+});
+test('Sync errors identify repository, branch, read, write and network without revealing token',async()=>{
+ const {createGithubClient}=await import('../sync.mjs'),c={owner:'owner',repo:'private',branch:'main',path:'x.json'},tok='secret-token';
+ const mk=(fn)=>createGithubClient(c,tok,fn),resp=(status,value={})=>new Response(JSON.stringify(value),{status});
+ await assert.rejects(mk(async()=>resp(404)).verify(),/Repository verification.*404/);
+ const client=mk(async url=>url.includes('/branches/')?resp(404):resp(404));await assert.rejects(client.get(),/Branch verification.*404/);
+ await assert.rejects(mk(async()=>resp(403)).get(),/Read encrypted file.*403/);
+ await assert.rejects(mk(async()=>resp(403)).put({},null),/Upload encrypted file.*403/);
+ await assert.rejects(mk(async()=>{throw new Error(tok)}).verify(),e=>e.message.includes('network')&&!e.message.includes(tok));
 });

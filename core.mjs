@@ -1,6 +1,6 @@
 /* Mind Focus — pure, deterministic event projections. All timestamps are epoch ms. */
-export const VERSION=1, MIN=60000, COOL=5*MIN;
-export const TYPES=['Intention','Start','Focus','Switch','Break','Rest'];
+export const VERSION=2, MIN=60000, COOL=5*MIN;
+export const TYPES=['Intention','Start','Focus','Switch','Between','Break','Rest'];
 export const CONTEXTS=['Professional','Personal'];
 export const FIXED={Intention:15,Start:5,Break:5,Rest:15};
 export const EXERCISES=[
@@ -11,7 +11,7 @@ export const EXERCISES=[
  {id:'observation',name:'Observation',instruction:'Look out a window, at a wall or around you. Simply notice what you see.'}
 ];
 export const DEFAULT_SETTINGS={workStart:540,workEnd:1020,personalEvening:1080,freeStart:1380,freeEnd:420,reportStart:420,reportEnd:1380};
-export const CLASS={Start:'Productive',Focus:'Productive',Switch:'Productive',Intention:'Conscious',Break:'Conscious',Rest:'Conscious'};
+export const CLASS={Start:'Productive',Focus:'Productive',Switch:'Productive',Intention:'Conscious',Break:'Conscious',Rest:'Conscious',Between:'Conscious'};
 export const LABELS={Productive:'ATL · Productive',Conscious:'ATL · Conscious',Neutral:'Cool-off · Neutral',Unintended:'BTL · Unintended (estimated)',Unaccounted:'BTL · Unaccounted'};
 export const emptyBundle=()=>({schemaVersion:VERSION,events:[],conflicts:[]});
 export const isTime=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
@@ -20,13 +20,17 @@ const idStr=v=>typeof v==='string'&&v.length>0&&v.length<=200;
 const ownObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const percent=v=>Number.isInteger(v)&&v>=0&&v<=100;
 export const minutesValid=v=>Number.isInteger(v)&&v>=1&&v<=1440;
-const eventKinds=['AchievementCreated','AchievementUpdated','RecurrenceCreated','RecurrenceUpdated','SessionStarted','SessionEnded','RestRecorded','Reset','Shutdown','SettingsUpdated'];
+export const CHECK_STATUSES=['On Track','Partially On Track','Off Track'];
+const legacyEventKinds=['AchievementCreated','AchievementUpdated','RecurrenceCreated','RecurrenceUpdated','SessionStarted','SessionEnded','RestRecorded','Reset','Shutdown','SettingsUpdated'];
+const eventKinds=[...legacyEventKinds,'SessionChecked','SessionCheckDeferred','BlockReflected'];
+const validTarget=t=>ownObj(t)&&['session','cool-off','interval'].includes(t.kind)&&isTime(t.start)&&isTime(t.end)&&t.end>=t.start&&
+ (t.kind==='session'?idStr(t.sessionId)&&TYPES.includes(t.blockType):t.kind==='cool-off'?idStr(t.sessionId)&&t.blockType==='Cool-off':['Unaccounted','Unintended'].includes(t.blockType)&&(t.sourceBreakId==null||idStr(t.sourceBreakId)));
 export function validSettings(s){
  return ownObj(s)&&Object.keys(s).every(k=>Object.hasOwn(DEFAULT_SETTINGS,k)&&Number.isInteger(s[k])&&s[k]>=0&&s[k]<1440);
 }
 export function coherentSettings(s){return validSettings(s)&&s.freeEnd<=s.workStart&&s.workStart<s.workEnd&&s.workEnd<=s.personalEvening&&s.personalEvening<s.freeStart&&s.reportStart<s.reportEnd;}
 export function validEvent(e){
- if(!ownObj(e)||e.schemaVersion!==VERSION||!idStr(e.eventId)||!idStr(e.deviceId)||!Number.isSafeInteger(e.sequence)||e.sequence<1||!isTime(e.timestamp)||!isTime(e.createdAt)||!eventKinds.includes(e.kind))return false;
+ if(!ownObj(e)||![1,VERSION].includes(e.schemaVersion)||!idStr(e.eventId)||!idStr(e.deviceId)||!Number.isSafeInteger(e.sequence)||e.sequence<1||!isTime(e.timestamp)||!isTime(e.createdAt)||!(e.schemaVersion===1?legacyEventKinds:eventKinds).includes(e.kind))return false;
  const a=e.kind.startsWith('Achievement'),r=e.kind.startsWith('Recurrence');
  if(a||r){
   if(!idStr(e.entityId)||!ownObj(e.patch)||!Object.keys(e.patch).length)return false;
@@ -41,7 +45,7 @@ export function validEvent(e){
   if(e.kind.endsWith('Created')&&allowed.some(k=>!Object.hasOwn(p,k)))return false;
  }
  if(e.kind==='SessionStarted'){
-  if(!idStr(e.sessionId)||!TYPES.includes(e.type)||!minutesValid(e.plannedMinutes)||FIXED[e.type]&&FIXED[e.type]!==e.plannedMinutes||!isStr(e.labelSnapshot))return false;
+  if(!idStr(e.sessionId)||!TYPES.includes(e.type)||e.schemaVersion===1&&e.type==='Between'||!minutesValid(e.plannedMinutes)||FIXED[e.type]&&FIXED[e.type]!==e.plannedMinutes||!isStr(e.labelSnapshot))return false;
   if(e.type==='Start'||e.type==='Focus'){
    if(!idStr(e.achievementId)||!CONTEXTS.includes(e.context))return false;
   }
@@ -53,6 +57,9 @@ export function validEvent(e){
  if(e.kind==='Reset'&&(!isStr(e.untilNow)||!isStr(e.fromNow)))return false;
  if(e.kind==='Shutdown'&&!isStr(e.narrative))return false;
  if(e.kind==='SettingsUpdated'&&!validSettings(e.patch))return false;
+ if(e.kind==='SessionChecked'&&(!idStr(e.sessionId)||!CHECK_STATUSES.includes(e.checkStatus)))return false;
+ if(e.kind==='SessionCheckDeferred'&&!idStr(e.sessionId))return false;
+ if(e.kind==='BlockReflected'&&(!idStr(e.reflectionId)||!validTarget(e.target)||typeof e.text!=='string'||e.text.length>20000))return false;
  return true;
 }
 export function canonical(v){
@@ -63,10 +70,12 @@ export function canonical(v){
 const strCompare=(a,b)=>a<b?-1:a>b?1:0;
 export function compare(a,b){return a.timestamp-b.timestamp||strCompare(a.deviceId,b.deviceId)||a.sequence-b.sequence||strCompare(a.eventId,b.eventId);}
 const conflictCompare=(a,b)=>a.createdAt-b.createdAt||compare(a,b)||strCompare(canonical(a),canonical(b));
+// Version 2 preserves v1 event bytes and IDs; only the outer bundle is upgraded.
 export function validateBundle(b){
- if(!ownObj(b)||b.schemaVersion!==VERSION||!Array.isArray(b.events)||!Array.isArray(b.conflicts)||b.events.length+b.conflicts.length>150000||[...b.events,...b.conflicts].some(e=>!validEvent(e)))throw new Error('Unsupported or invalid Mind Focus data. No data has been changed.');
+ if(!ownObj(b)||![1,VERSION].includes(b.schemaVersion)||!Array.isArray(b.events)||!Array.isArray(b.conflicts)||b.events.length+b.conflicts.length>150000||[...b.events,...b.conflicts].some(e=>!validEvent(e)||e.schemaVersion>b.schemaVersion))throw new Error('Unsupported or invalid Mind Focus data. Update both devices. No data has been changed.');
  return b;
 }
+export function migrateBundle(b){validateBundle(b);return b.schemaVersion===VERSION?b:{...b,schemaVersion:VERSION};}
 export function mergeBundles(...bundles){
  const grouped=new Map();
  for(const b of bundles){validateBundle(b);for(const e of [...b.events,...b.conflicts]){
@@ -97,10 +106,12 @@ export function projectPlan(events,now=Infinity){
 }
 export function projectSessions(events,now=Date.now()){
  const ordered=[...events].filter(e=>e.timestamp<=now).sort(compare);
- const actions=[],seenTime=new Set(),ends=new Map(),rest=new Map(),seenSessions=new Set(),ignored=[];
+ const actions=[],seenTime=new Set(),ends=new Map(),rest=new Map(),checks=new Map(),deferred=new Set(),seenSessions=new Set(),ignored=[];
  for(const e of ordered){
   if(e.kind==='SessionEnded'){const prev=ends.get(e.sessionId);if(prev===undefined||e.timestamp<prev)ends.set(e.sessionId,e.timestamp);}
   else if(e.kind==='RestRecorded'){if(!rest.has(e.sessionId)||rest.get(e.sessionId).timestamp!==e.timestamp)rest.set(e.sessionId,e);}
+  else if(e.kind==='SessionChecked'){if(checks.get(e.sessionId)?.timestamp!==e.timestamp)checks.set(e.sessionId,e);}
+  else if(e.kind==='SessionCheckDeferred')deferred.add(e.sessionId);
   else if(e.kind==='SessionStarted'||e.kind==='Reset'||e.kind==='Shutdown'){
    // Identical timestamps: first valid initiation wins; losing initiations are retained in audit.
    if(seenTime.has(e.timestamp)||(e.kind==='SessionStarted'&&seenSessions.has(e.sessionId))){ignored.push(e);continue;}
@@ -118,18 +129,42 @@ export function projectSessions(events,now=Date.now()){
   const finished=theoreticalEnd<=now, natural=finished&&theoreticalEnd===plannedEnd;
   const session={...e,start,plannedEnd,end:effectiveEnd,plannedMinutes:e.plannedMinutes,
    status:finished?(natural?'Completed':'Interrupted'):'Active',natural,sessionStart:start,sessionEnd:effectiveEnd,effectiveMs:effectiveEnd-start,
-   category:CLASS[e.type],narrative:rest.get(e.sessionId)?.narrative,restRecorded:rest.has(e.sessionId)};
+   category:CLASS[e.type],narrative:rest.get(e.sessionId)?.narrative,restRecorded:rest.has(e.sessionId),checkStatus:checks.get(e.sessionId)?.checkStatus||'Unverified',checkUpdatedAt:checks.get(e.sessionId)?.timestamp??null,checkDeferred:deferred.has(e.sessionId)};
   sessions.push(session);
   if(natural){const end=Math.min(plannedEnd+COOL,next,now);if(end>plannedEnd)cool.push({start:plannedEnd,end,category:'Neutral',type:'Cool-off',sessionId:e.sessionId});}
  });
  return {sessions,points,cool,ignored};
+}
+export function pendingChecks(projection){
+ return projection.sessions.filter(s=>s.schemaVersion>=2&&s.status!=='Active'&&s.checkStatus==='Unverified'&&!s.checkDeferred).sort((a,b)=>a.end-b.end||compare(a,b));
 }
 export function currentState(events,now=Date.now()){
  const p=projectSessions(events,now);
  const active=p.sessions.findLast(s=>s.status==='Active');if(active)return{type:'Active',session:active,projection:p};
  const last=p.sessions.at(-1),point=p.points.at(-1);
  if(last?.natural&&now>=last.plannedEnd&&now<last.plannedEnd+COOL&&(!point||point.timestamp<last.plannedEnd))return {type:'Neutral',session:last,projection:p};
- return {type:'Unaccounted',session:last,projection:p};
+ const lastCool=p.cool.at(-1);
+ const unaccountedSince=last?Math.max(last.end,lastCool?.end??0):+dateFromKey(localDateKey(now));
+ return {type:'Unaccounted',session:last,unaccountedSince:Math.min(now,unaccountedSince),projection:p};
+}
+export function residentTimer(s,now=Date.now()){
+ if(s.type==='Active')return{label:s.session.type.toUpperCase(),category:s.session.category,ms:Math.max(0,s.session.plannedEnd-now),countdown:true};
+ if(s.type==='Neutral')return{label:'COOL-OFF',category:'Neutral',ms:Math.max(0,s.session.plannedEnd+COOL-now),countdown:true};
+ return{label:'UNACCOUNTED',category:'Unaccounted',ms:Math.max(0,now-s.unaccountedSince),countdown:false};
+}
+// Track the observed active boundary independently of renders; no catch-up alarms after suspension.
+export function createExpiryMonitor(maxDelay=2500){
+ let previous=null,seen=new Set();
+ return (s,now,foreground=true)=>{
+  if(!foreground){previous=null;return false;}
+  let signal=false;
+  if(previous&&now>=previous.end&&now-previous.end<=maxDelay&&now-previous.time<=maxDelay&&!seen.has(previous.id)){
+   const ended=s.projection.sessions.find(x=>x.sessionId===previous.id&&x.natural&&x.plannedEnd===previous.end);
+   if(ended){seen.add(previous.id);signal=true;}
+  }
+  previous=s.type==='Active'?{id:s.session.sessionId,end:s.session.plannedEnd,time:now}:null;
+  return signal;
+ };
 }
 function clipped(seg,start,end){const a=Math.max(start,seg.start),b=Math.min(end,seg.end);return b>a?{...seg,start:a,end:b}:null;}
 export function timeline(events,from,to,now=Date.now()){
@@ -188,10 +223,40 @@ export function splitDays(rows){
  }
  return out;
 }
+export function reflectionTarget(row){
+ const kind=row.type==='Cool-off'?'cool-off':row.sessionId?'session':'interval';
+ return {kind,blockType:row.type,start:kind==='session'?(row.sessionStart??row.start):row.start,end:kind==='session'?(row.sessionEnd??row.end):row.end,
+  ...(kind!=='interval'?{sessionId:row.sessionId}:row.sourceBreakId?{sourceBreakId:row.sourceBreakId}:{})};
+}
+export function projectReflections(events,sessions,now=Date.now()){
+ const refs=new Map(),bySession=new Map(sessions.map(s=>[s.sessionId,s]));
+ for(const e of [...events].filter(e=>e.timestamp<=now).sort(compare)){
+  let reflectionId,target,text;
+  if(e.kind==='RestRecorded'){
+   const session=bySession.get(e.sessionId);if(!session)continue;
+   reflectionId='legacy-rest:'+e.sessionId;target=reflectionTarget(session);text=e.narrative;
+  }else if(e.kind==='BlockReflected'){({reflectionId,target,text}=e);}
+  else continue;
+  const old=refs.get(reflectionId);if(old&&old.updatedAt===e.timestamp)continue;
+  // The original target never moves during editing. Earlier versions remain in the journal.
+  refs.set(reflectionId,{reflectionId,target:old?.target??target,text,createdAt:old?.createdAt??e.timestamp,updatedAt:e.timestamp});
+ }
+ return [...refs.values()].filter(r=>r.text.trim()).sort((a,b)=>a.createdAt-b.createdAt||strCompare(a.reflectionId,b.reflectionId));
+}
+export function reflectionMatches(ref,row){
+ const t=ref.target;
+ if(t.kind==='session')return row.sessionId===t.sessionId&&row.type===t.blockType;
+ if(t.kind==='cool-off')return row.sessionId===t.sessionId&&row.type==='Cool-off';
+ return t.start<row.end&&t.end>row.start;
+}
+export function reflectionsForRow(refs,row){return refs.filter(ref=>reflectionMatches(ref,row));}
 export function historyFor(events,fromKey,toKey,now=Date.now(),includeOvernight=false){
  const from=+dateFromKey(fromKey),to=+dateFromKey(toKey);const p=timeline(events,from,to,now),settings=projectPlan(events,now).settings;
  const fullRows=splitDays(p.rows),rows=reportingRows(fullRows,settings,includeOvernight);
- return {...p,rows,fullRows,totals:totals(rows),settings};
+ const allRefs=projectReflections(events,p.sessions,now);
+ const reflections=allRefs.filter(r=>r.target.start<Math.min(to,now)&&r.target.end>from||rows.some(row=>reflectionMatches(r,row)));
+ const orphanReflections=reflections.filter(r=>!rows.some(row=>reflectionMatches(r,row)));
+ return {...p,rows,fullRows,totals:totals(rows),settings,reflections,orphanReflections};
 }
 export const durationText=ms=>{const n=Math.max(0,Math.floor(ms/1000)),h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return (h?h+'h ':'')+(m||!h?m+'m':'')+(s?' '+s+'s':'');};
 export const clock=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -199,7 +264,7 @@ export const clockShort=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit
 export const contextTime=t=>new Date(t).toLocaleString('en-GB',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 export function intervalNote(s,eligible){
  if(s.type==='Break')return 'Interrupted: '+s.breakText+' | Exercise: '+EXERCISES.find(x=>x.id===s.exerciseId)?.name+(s.estimateMinutes?' | Declared: '+s.estimateMinutes+' min; eligible in range: '+durationText(eligible.get(s.sessionId)||0):'');
- if(s.type==='Rest')return s.narrative===undefined?'Rest reflection pending':('Rest: '+(s.narrative||'(empty)'));
+ if(s.type==='Rest')return '';
  if(s.type==='Unintended')return 'Estimated from Break: '+s.breakText;
  if(s.type==='Switch'&&s.sourceAchievementId)return 'Source achievement: '+(s.sourceAchievementLabel||s.sourceAchievementId);
  return '';
@@ -212,11 +277,15 @@ export function exportMarkdown(events,fromKey,toKey,now=Date.now(),includeOverni
  const entries=[...h.rows.map(r=>({time:r.start,row:r})),...h.points.map(e=>({time:e.timestamp,point:e})),...h.ignored.filter(e=>e.timestamp>=h.from&&e.timestamp<h.to).map(e=>({time:e.timestamp,ignored:e})),...events.filter(e=>e.timestamp>=h.from&&e.timestamp<h.to&&(e.kind.startsWith('Achievement')||e.kind.startsWith('Recurrence'))).map(e=>({time:e.timestamp,change:e}))].sort((a,b)=>a.time-b.time);
  for(const x of entries){
   if(x.row){const s=x.row;let line='- '+contextTime(s.start)+' → '+contextTime(s.end)+' | '+LABELS[s.category]+' | '+s.type+(s.labelSnapshot&&s.labelSnapshot!==s.type?' — '+s.labelSnapshot:'')+(s.context?' ['+s.context+']':'')+' | included '+durationText(s.end-s.start);
-   if(s.plannedMinutes)line+=' | planned '+s.plannedMinutes+' min | entire effective session '+durationText(s.effectiveMs??s.end-s.start)+' | '+s.status;
+   if(s.plannedMinutes)line+=' | planned '+s.plannedMinutes+' min | entire effective session '+durationText(s.effectiveMs??s.end-s.start)+' | '+s.status+' | Session Check: '+s.checkStatus+(s.checkUpdatedAt?' (updated '+contextTime(s.checkUpdatedAt)+')':'');
    text.push(line);const note=intervalNote(s,h.eligible);if(note)text.push('  '+note.replace(/\n/g,'\n  '));
   }else if(x.point){const p=x.point;text.push('- '+contextTime(p.timestamp)+' | '+p.kind,p.kind==='Reset'?'  Until now: '+p.untilNow+'\n  From now: '+p.fromNow:'  '+p.narrative);}
   else if(x.ignored)text.push('- '+contextTime(x.time)+' | Concurrent event retained for audit (not counted): '+(x.ignored.type||x.ignored.kind));
   else {const e=x.change;text.push('- '+contextTime(e.timestamp)+' | '+e.kind+' | '+e.entityId+' | '+JSON.stringify(e.patch));}
+ }
+ if(h.reflections.length){
+  text.push('','## Reflections (original time anchors)');
+  for(const r of h.reflections)text.push('- '+r.target.blockType+' | '+contextTime(r.target.start)+' → '+contextTime(r.target.end)+' | updated '+contextTime(r.updatedAt)+' | Ref '+r.reflectionId,'  '+r.text.replace(/\n/g,'\n  '));
  }
  return text.join('\n')+'\n';
 }

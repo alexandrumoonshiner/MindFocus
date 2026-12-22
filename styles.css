@@ -8,3 +8,33 @@ dialog{background:#1c282e;border:1px solid #4b6065;color:var(--text);border-radi
 @media(min-width:700px){.control{padding-top:10px}.action{min-height:108px;padding:20px}.action.wide{min-height:82px}.grid-actions{gap:14px}.nav{padding-left:160px;padding-right:160px}}
 @media(max-width:600px){#shell{padding:0 15px}.topbar{padding:calc(11px + env(safe-area-inset-top)) 0 11px}.brand-name{font-size:18px}.header-btn{padding:8px 10px;font-size:13px}.mark{width:35px;height:35px;min-width:35px}.nav{padding:8px 12px calc(9px + env(safe-area-inset-bottom));border-radius:14px 14px 0 0}.nav-button{flex-direction:column;gap:4px;min-height:48px;font-size:12px;padding:6px}.nav-symbol{width:14px;height:14px}#main{padding-top:13px;padding-bottom:calc(95px + env(safe-area-inset-bottom))}#status-strip{min-height:18px;font-size:11px}.control-head{margin-bottom:15px;gap:7px}.context-pill{font-size:11px;padding:6px 8px}.grid-actions{gap:8px}.action{min-height:92px;padding:12px 10px;gap:8px}.action.wide{min-height:67px;padding:11px}.action-name{font-size:17px}.action-desc{font-size:12px}.action-symbol{width:27px;height:27px;font-size:18px}.action-duration{position:absolute;right:9px;bottom:8px;font-size:10px}.action.wide .action-duration{position:static}.action:not(.wide) .action-desc{padding-bottom:12px}.intro{font-size:13px}.notice{padding:10px;margin:9px 0}.notice button{font-size:12px;padding:6px 9px}.notice p{font-size:12px}.quiet{margin-top:9px}.plan-context{grid-template-columns:1fr}.page-head{margin-bottom:13px}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-grid .summary-item:last-child{grid-column:span 2}.history-tools{gap:7px}.date-nav{margin-left:0;flex:1;justify-content:flex-end}.date-nav input{width:133px;min-height:40px;padding:7px;font-size:14px}.export-btn{flex:1}.chart-card{padding:10px}.chart-day{margin-top:2px}.active-card{padding:20px 14px;min-height:280px}.form-grid{gap:8px}.detail-grid{gap:6px}.record-time{max-width:39%}.date-nav button{padding:6px 9px}.axis-labels{font-size:9px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* v1.1 Resident state and simplified control; no new scoring or animated warnings. */
+.topbar{position:sticky;top:0;z-index:6;background:var(--bg);padding-top:max(12px,env(safe-area-inset-top));}
+.resident-timer{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0;flex-shrink:0;background:#1a2629;border-color:#48595c;padding:9px 12px;color:var(--muted);font-size:12px;white-space:nowrap;line-height:1.15;}
+.resident-timer strong{font-size:16px;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:inherit}
+.resident-timer.Productive{color:var(--green);border-color:#496b51}
+.resident-timer.Conscious{color:var(--blue);border-color:#415c73}
+.resident-timer.Neutral{color:var(--neutral)}
+.resident-timer.Unaccounted{color:#e2b7a4;border-color:#71534b}
+.more-symbol{font-size:18px;line-height:1.08;letter-spacing:2px}
+.nav-button.dots{flex:.75}
+.action.between .action-symbol{background:#2c3f4b;color:#b1d6f1}
+.record-wrap{display:flex;gap:6px;align-items:stretch;min-width:0}
+.record-wrap .record{flex:1;width:auto;min-width:0}
+.block-edit{flex:none;min-height:44px;min-width:44px;align-self:stretch}
+.record-marker{display:block;color:var(--blue);font-size:11px;line-height:1.35;margin-top:5px;font-weight:550;overflow-wrap:anywhere}
+.reflection-entry{border-top:1px solid var(--line);margin-top:12px;padding-top:8px}
+.reflection-entry .detail-text{margin-bottom:4px}
+.check-session-title{font-size:17px;font-weight:650;color:var(--text);overflow-wrap:anywhere}
+@media(min-width:700px){.action.switch,.action.between{min-height:93px}}
+@media(max-width:600px){
+ .topbar{gap:6px;padding-top:calc(10px + env(safe-area-inset-top))}
+ .brand{gap:7px}.brand-name{font-size:17px;white-space:nowrap}.brand-sub{font-size:10px}
+ .resident-timer{gap:5px;flex-direction:column;align-items:flex-end;padding:6px 9px;font-size:10px;min-height:44px}
+ .resident-timer strong{font-size:15px}
+ .nav-button{min-width:0}.nav-button.dots{flex:.7}
+ .action.switch,.action.between{min-height:78px}
+ .record-wrap{gap:4px}.block-edit{padding:5px 7px}.record-wrap .record{gap:6px;padding:10px 8px}
+}
+@media(max-width:350px){.mark{display:none}.brand-name{font-size:16px}.action{padding:9px 7px;gap:5px}.action-name{font-size:16px}.action-symbol{width:24px;height:24px}.nav-button{font-size:11px}}

@@ -1,25 +1,36 @@
-# Mind Focus v1.0 – Raport de implementare și testare
+# Mind Focus v1.1 — Raport de implementare și testare
 
 ## Verificări finalizate
-- **19/19 teste automate Node trecute**: plan/progres/Closed/redeschidere; Day Boxing; timer fix, expirare și Cool-off; întrerupere manuală; sesiuni concurente; timestamp egal; estimări Break fără suprascriere; Reset/Shutdown; Rest; segmente peste miezul nopții; History/export; validare schemă; Web Crypto cu IV/salt aleatoriu, frază greșită și date alterate; merge și retry; crearea remote autorizată; GitHub API simulat cu SHA și repository privat; fișiere PWA și manifest; smoke test UI în DOM simulat.
-- Sintaxa JavaScript verificată pentru module și service worker.
-- Versiunile icon-urilor PNG și referințele precache verificate.
-- Server static local: HTTP 200 pentru index, module, service worker, manifest și icon; MIME JavaScript pentru module.
-- Nu au fost trimise date reale către GitHub.
 
-## Verificări rămase
-Testul E2E Playwright este inclus, dar **nu a putut fi efectiv executat** în mediul de dezvoltare disponibil: executabilul Chromium local lipsea, iar browserul cloud nu putea accesa serverul local. Smoke testul DOM nu este o verificare de layout sau comportament în Safari/Chrome. Nu se declară test de interfață în browser real, instalare iPhone, service worker offline în browser real, semnal audio sau sincronizare GitHub reală drept validate.
+**29/29 teste automate Node (motor, criptare, PWA și UI simulat)**.
 
-### Checklist recomandat după deploy
-1. Deschide URL-ul HTTPS în Chrome/Edge PC și Safari iPhone; instalează PWA, verifică dimensiunea butoanelor, scroll și accesul Control/Plan/History.
-2. Creează o realizare Personal și Professional, actualizează una la 100%, apoi redeschide; verifică datele și istoricul.
-3. Pornește Intention, Start, Focus și Switch; verifică durata, selecția realizării, schimbarea activității și revenirea.
-4. Întrerupe Focus prin Switch înainte de expirare: verifică lipsa Cool-off pentru sesiunea întreruptă. Lasă apoi Switch să expire: 5 min Neutral, apoi BTL Unaccounted.
-5. Activează Break cu un text și estimare; confirmă random o singură dată, inclusiv după reload; verifică estimarea distinctă, fără suprascrierea ATL/Cool-off. Oprește dacă mișcarea nu e potrivită.
-6. Rest 15 min, reflectă la expirare. Verifică promptul ulterior dacă aplicația a fost închisă. Reset și Shutdown fără durată.
-7. Pornește Focus 1–2 min (Custom), închide/blochează aplicația, așteaptă mai mult decât durata + 5 min și redeschide; verifică History. Audio în fundal nu este garantat; ascultă semnalul în prim-plan.
-8. Deschide offline după încărcarea inițială; verifică păstrarea datelor, pornirea unei sesiuni, apoi revenirea la internet.
-9. Configurează un repository privat separat, sincronizează PC, apoi iPhone. Scrie evenimente pe ambele înainte de Sync și verifică aceeași cronologie după consolidare. Testează parole greșite și lipsă de rețea înainte de a introduce date sensibile reale.
-10. Exportă Day/Week și verifică textul Markdown. Opțional creează/restore un backup criptat de test în alt profil.
+| Cerință | Verificare efectuată |
+|---|---|
+| MF-11-01 Resident Timer | Countdown și elapsed din timestampuri, navigare Control/Plan/History, Cool-off și Unaccounted verificate în testul de motor și UI simulat. |
+| MF-11-02 Navigare | Layout declarat Start/Focus, Switch/Between, Break/Rest, Reset; acces More/Sync; footer eliminat. Structură și CSS verificate static; layout real pe dispozitiv de validat. |
+| MF-11-03 Session Check | Expirare și întrerupere, Later, editare, lipsa modificărilor asupra cronologiei; promptul rămâne deschis după Cool-off. |
+| MF-11-04 History | Reflecții și statusuri ca evenimente; ancore păstrate la reîmpărțirea intervalului; note orfane, Rest v1 editabil, export fără dubluri; salvare Unaccounted activ până la momentul salvării în UI simulat. |
+| MF-11-05 Audio | Monitorul de expirare trece probe pentru toate cele șapte moduri; în UI simulat s-a verificat o singură pornire a oscilatorului la expirare și absența semnalului la Cool-off / încheiere manuală. Nu s-a verificat sunetul audibil pe hardware real. |
+| MF-11-06 Sync | API GitHub simulat, erori pe etape, remote privat, protecție la parolă greșită/date alterate, SHA/retry, cumularea evenimentelor, sincronizare idempotentă. |
+| MF-11-07 Between | 210 minute ATL Conscious, text liber, expirare și oprire anticipată, Session Check și reflecție; widget și navigare în UI simulat. |
 
-Nu există monitorizare automată a activității din afara aplicației. Nu sunt scoruri, streaks sau date demo. Este implementarea v1.0; necesită validarea practică pe dispozitivele utilizatorului înainte de utilizare intensivă.
+Migrarea bundle-ului 1 → 2 păstrează evenimentele v1 și ID-urile originale, acceptă RestRecorded și refuză bundle-urile din scheme necunoscute. Testele criptografice au verificat păstrarea envelope-ului existent și migrarea unui remote v1 autentificat. Manifestul și ID-ul IndexedDB rămân identice cu v1.0; service worker și URL-urile modulelor au versiune nouă de cache.
+
+## Limitări ale validării
+
+- Testul E2E Playwright este inclus și sintaxa sa este verificată. Încercarea de execuție a fost blocată înainte de deschiderea browserului: executabilul Chromium lipsea din mediul disponibil. Nu se declară layout, service worker offline, IndexedDB real sau flow E2E în browser drept validate.
+- Nu s-au utilizat repository-urile reale, tokenul sau fraza utilizatorului. Sincronizarea este verificată prin criptografie reală și API simulat. Validarea reală v1.1 pe PC/iPhone rămâne necesară.
+- Audio este inițiat de browser la expirare în prim-plan, dacă Web Audio poate rula. Nu poate fi garantat în fundal, pe ecran blocat, cu audio suspendat sau volum dezactivat.
+
+## Checklist după actualizare (după instrucțiunile din README.md)
+
+1. Confirmă că ambele dispozitive afișează v1.1 în … → About și că realizările, recurențele, istoricul și configurația Sync există.
+2. Control: verifică cele patru rânduri pe telefon și PC; pornește Between „Sala end to end”, 210 min. Accesează Plan și History, apoi revino în Control prin widget. Încheie anticipat și confirmă Session Check.
+3. Pornește Focus 1 min (Custom), lasă aplicația și ecranul deschise, navighează în Plan. Ascultă semnalul discret la expirare; verifică Session Check → Cool-off → Unaccounted. Lasă modalul deschis până trec 5 minute: timpul trebuie să continue.
+4. Repetă semnalul pentru Intention, Start, Switch, Between, Break și Rest. Verifică un singur semnal la fiecare expirare naturală. Întreruperile manuale nu produc Cool-off sau alarmă.
+5. Pornește Focus Custom 1 min, închide aplicația, așteaptă peste 6 min, redeschide. Primul dialog trebuie să fie Session Check; widgetul indică Unaccounted, fără alarmă retroactivă. Later → History → Edit.
+6. Adaugă/editează reflecții pe blocurile productive, Between, Break, Rest, Unaccounted, Cool-off și Unintended; verifică statusurile și timpii neschimbați. Exportă Day/Week și verifică textele/datele de editare/ancorele.
+7. După ce ambele dispozitive au v1.1, Sync pe PC → telefon. Adaugă o reflecție și actualizează o realizare pe telefon, Sync → PC; verifică aceeași cronologie și notele. Pentru concurență, pornește o sesiune diferită la ore diferite pe cele două, apoi sincronizează ambele și verifică decuparea cronologiei. Verifică eroarea de conectare fără a modifica sau pierde datele.
+8. După încărcarea online, reconectează fără internet: deschide aplicația, verifică datele și pornește o sesiune. Reia conexiunea pentru Sync.
+
+Common Daily Recurrence și integrarea Google Calendar nu fac parte din v1.1. Nu există scor, streak, clasificare automată a performanței sau monitorizare în afara aplicației.

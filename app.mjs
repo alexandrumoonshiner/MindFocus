@@ -1,13 +1,14 @@
-import {MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical} from './core.mjs';
-import {read,append,metadata,mergeLocal,resetData,channel} from './storage.mjs';
-import {encrypt,decrypt,decodeBundle} from './crypto.mjs';
-import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs';
+import {MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical,CHECK_STATUSES,pendingChecks,residentTimer,createExpiryMonitor,reflectionTarget,reflectionsForRow,projectReflections} from './core.mjs?v=1.1.0';
+import {read,append,appendMany,metadata,mergeLocal,resetData,channel} from './storage.mjs?v=1.1.0';
+import {encrypt,decrypt,decodeBundle} from './crypto.mjs?v=1.1.0';
+import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs?v=1.1.0';
 
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dialog'), di=$('#dialog-inner');
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attr=escape;
-let state,view='Control',historyMode='day',historyDay=localDateKey(),overnight=false,historyDetails=[],credentials=null,syncing=false,dialogHandler=null,dialogClose=null,saveBusy=false,toastTimer,observedKey='',lastTick=Date.now(),observedActive=null,localDate=localDateKey(),audioContext=null,lastPlanContext='',deferredRest=new Set(),lastSyncMessage='';
-let followupDismissed=new Set();
+let state,view='Control',historyMode='day',historyDay=localDateKey(),overnight=false,historyDetails=[],credentials=null,syncing=false,dialogHandler=null,dialogClose=null,saveBusy=false,toastTimer,observedKey='',lastTick=Date.now(),observedActive=null,localDate=localDateKey(),audioContext=null,lastPlanContext='',lastSyncMessage='',lastSyncError='',locallyDeferred=new Set(),promptIds=[];
+let followupDismissed=new Set(),pinnedDetail=null;
+const expiryMonitor=createExpiryMonitor();
 const evs=()=>state.bundle.events, plan=()=>projectPlan(evs(),Date.now());
 const getState=()=>currentState(evs(),Date.now());
 const context=()=>suggestContext(Date.now(),plan().settings);
@@ -15,29 +16,47 @@ const shortDate=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'long',day:'n
 const dateOnly=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
 const timeInput=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const parseTime=s=>{const [h,m]=String(s).split(':').map(Number);return h*60+m;};
-const timerText=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?String(h).padStart(2,'0')+':':'')+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
+const timerText=(ms,countdown=true)=>{const s=Math.max(0,(countdown?Math.ceil:Math.floor)(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?String(h).padStart(2,'0')+':':'')+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
 function toast(message,error=false){const box=$('#toast');box.textContent=message;box.className='visible'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.className='',5000);}
 function errorMessage(e){return e?.message||'Something went wrong. Your local data is unchanged.';}
-function establishAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;if(!audioContext)audioContext=new AC();if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});}catch{}}
-function beep(){try{if(!audioContext||audioContext.state!=='running')return;const t=audioContext.currentTime,osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type='sine';osc.frequency.setValueAtTime(660,t);gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.075,t+.035);gain.gain.exponentialRampToValueAtTime(.0001,t+.32);osc.connect(gain);gain.connect(audioContext.destination);osc.start(t);osc.stop(t+.34);}catch{}}
+function establishAudio(){
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  if(!audioContext)audioContext=new AC();
+  // Unlock from a real gesture, including keyboards and installed iPhone PWAs.
+  if(audioContext.state!=='running')audioContext.resume().catch(()=>{});
+  if(!audioContext._primed){
+   const osc=audioContext.createOscillator(),gain=audioContext.createGain();gain.gain.value=0;
+   osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+.015);audioContext._primed=true;
+  }
+ }catch{}
+}
+async function beep(){
+ try{
+  if(!audioContext||document.visibilityState!=='visible')return;
+  const started=Date.now();if(audioContext.state!=='running')await audioContext.resume();
+  if(audioContext.state!=='running'||document.visibilityState!=='visible'||Date.now()-started>1500)return;
+  const t=audioContext.currentTime,osc=audioContext.createOscillator(),gain=audioContext.createGain();
+  osc.type='sine';osc.frequency.setValueAtTime(660,t);gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.14,t+.025);gain.gain.exponentialRampToValueAtTime(.0001,t+.32);
+  osc.connect(gain);gain.connect(audioContext.destination);osc.start(t);osc.stop(t+.34);
+ }catch{}
+}
+function observeExpiry(s,allow=true){if(expiryMonitor(s,Date.now(),allow&&document.visibilityState==='visible'))beep();}
 function observe(s=getState()){observedKey=stateKey(s);observedActive=s.type==='Active'?s.session.sessionId:null;lastPlanContext=context();}
 const stateKey=s=>s.type+'|'+(s.session?.sessionId||'')+'|'+(s.session?.status||'');
 function badge(){return '<span class="context-pill">'+escape(context())+'</span>';}
 function setView(v,focus=false){view=v;document.querySelectorAll('.nav-button').forEach(b=>{b.classList.toggle('active',b.dataset.view===v);if(b.dataset.view===v)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});render();if(focus)main.focus({preventScroll:true});window.scrollTo(0,0);}
 function renderHeader(s=getState()){
- const syncBtn=$('#sync-button');syncBtn.disabled=syncing;syncBtn.classList.toggle('syncing',syncing);$('#sync-label').textContent=syncing?'Syncing':'Sync';
- const bits=[];
- if(s.type==='Active'&&view!=='Control')bits.push('<span>'+escape(s.session.type)+' <span id="header-clock">'+timerText(s.session.plannedEnd-Date.now())+'</span> <button class="edit-btn" data-action="end-session" data-id="'+attr(s.session.sessionId)+'">End</button></span>');
- else bits.push('<span>'+escape(shortDate(Date.now()))+'</span>');
- if(syncing)bits.push('<span>Syncing encrypted data…</span>');
- else if(lastSyncMessage)bits.push('<span>'+escape(lastSyncMessage)+'</span>');
- else if(state.lastSync)bits.push('<span>Last sync '+escape(contextTime(state.lastSync))+'</span>');
- else bits.push('<span>Local data</span>');
- $('#status-strip').innerHTML=bits.join('');
+ const widget=$('#resident-timer'),v=residentTimer(s);
+ widget.className='resident-timer '+v.category;
+ $('#resident-type').textContent=v.label;
+ $('#header-clock').textContent=timerText(v.ms,v.countdown);
+ widget.setAttribute('aria-label',v.label+' '+timerText(v.ms,v.countdown)+(v.countdown?' remaining':' elapsed')+'. Open Control');
+ $('#status-strip').innerHTML='<span>'+escape(shortDate(Date.now()))+'</span>';
 }
 function render(){
  if(!state)return;
- const s=getState();renderHeader(s);
+ const s=getState();observeExpiry(s);renderHeader(s);
  if(view==='Control')renderControl(s);else if(view==='Plan')renderPlan(s);else renderHistory();
  observe(s);updateClock(s);
 }
@@ -48,9 +67,6 @@ function activeCard(s){
  const a=s.session,exercise=EXERCISES.find(e=>e.id===a.exerciseId);
  const title=a.type==='Break'?exercise?.name||'Break':a.labelSnapshot;
  return '<div class="control"><div class="control-head"><div><p class="eyebrow">'+escape(a.type)+'</p><h1>'+escape(a.type==='Break'?'Getting Back Above the Line':'In progress')+'</h1></div>'+badge()+'</div><section class="active-card '+(a.category==='Conscious'?'blue':'')+'"><h2>'+escape(title)+'</h2>'+(exercise?'<p class="exercise">'+escape(exercise.instruction)+'</p><p class="small muted">Set the screen aside. No further interaction is needed.</p>':'')+'<div class="timer" id="timer" aria-label="Time remaining">'+timerText(a.plannedEnd-Date.now())+'</div><div class="progress-track" aria-hidden="true"><div class="progress-fill" id="timer-progress"></div></div><p class="small muted">'+escape(a.plannedMinutes)+' min planned</p><div class="controls-row"><button data-action="end-session" data-id="'+attr(a.sessionId)+'" class="secondary">End session</button>'+(a.type==='Intention'?'<button data-view="Plan" class="primary">Review plan</button>':'')+'</div></section><div class="after-active">'+(['Focus','Start'].includes(a.type)?'<button data-action="choose" data-type="Switch">Switch</button><button data-action="choose" data-type="Break">Break</button>':'')+'<button data-action="activity-menu">Change activity</button></div></div>';
-}
-function pendingRest(s=getState()){
- return s.projection.sessions.filter(x=>x.type==='Rest'&&x.natural&&!x.restRecorded).sort((a,b)=>a.start-b.start);
 }
 function followup(s){
  const a=s.session;if(!a||s.type==='Active'||followupDismissed.has(a.sessionId))return '';
@@ -65,13 +81,10 @@ function followup(s){
 function renderControl(s){
  if(s.type==='Active'){main.innerHTML=activeCard(s);return;}
  const hasIntention=s.projection.sessions.some(x=>x.type==='Intention'&&localDateKey(x.start)===localDateKey());
- const pending=pendingRest(s);
  main.innerHTML='<div class="control"><div class="control-head"><div><p class="eyebrow">Exercising agency</p><h1>Control</h1><p class="intro">'+(s.type==='Neutral'?'Cool-off — take a moment.':'Choose your next action.')+'</p></div>'+badge()+'</div>'+
- (pending.length?'<div class="notice neutral"><p>Rest reflection pending</p><button data-action="rest-reflection" data-id="'+attr(pending[0].sessionId)+'">Reflect</button></div>':'')+
  followup(s)+
  (!hasIntention?'<div class="notice"><div><h3>Intention</h3><p>Review your realizations for 15 minutes.</p></div><button data-action="intention" class="ghost">Review plan</button></div>':'')+
- '<div class="grid-actions">'+actionCard('Start','Getting started','5 min','▷')+actionCard('Focus','Staying on track','Choose time','◎')+actionCard('Switch','Productive mini break','Choose time','⇄',true)+actionCard('Break','Getting back above the line','5 min','↶')+actionCard('Rest','Taking a conscious pause','15 min','Ⅱ')+actionCard('Reset','Reclaiming the day','','↻',true)+'</div>'+
- '<div class="quiet"><p class="small muted">'+(s.type==='Neutral'?'Neutral time. No action required.':'Your intentions are waiting in Plan.')+'</p><button class="ghost" data-view="Plan">Open plan</button></div></div>';
+ '<div class="grid-actions">'+actionCard('Start','Getting started','5 min','▷')+actionCard('Focus','Staying on track','Choose time','◎')+actionCard('Switch','Productive mini break','Choose time','⇄')+actionCard('Between','Everyday activities','Choose time','↔')+actionCard('Break','Getting back above the line','5 min','↶')+actionCard('Rest','Taking a conscious pause','15 min','Ⅱ')+actionCard('Reset','Reclaiming the day','','↻',true)+'</div></div>';
 }
 function achCard(a,closed=false){
  return '<div class="list-item"><div class="list-row"><span class="list-name">'+escape(a.description)+'</span><button class="edit-btn" data-action="edit-ach" data-id="'+attr(a.id)+'">'+(closed?'Edit / reopen':'Edit')+'</button></div><div class="ach-meter"><div class="progress-track" role="progressbar" aria-valuenow="'+a.progress+'" aria-valuemax="100" aria-label="Manual progress"><div class="progress-fill" style="width:'+a.progress+'%"></div></div><span>'+a.progress+'%</span></div><div class="detail-meta">Created '+escape(dateOnly(a.createdAt))+' · Updated '+escape(contextTime(a.updatedAt))+(a.completedAt?'<br>Completed '+escape(contextTime(a.completedAt)):'')+'</div></div>';
@@ -103,7 +116,7 @@ function chartDay(key,h,week=false){
  const ticks=Array.from({length:tickN+1},(_,i)=>{const x=start+width*i/tickN;return {p:i/tickN*100,label:i===tickN&&overnight?'24:00':clockShort(x)};});
  const segs=h.fullRows.filter(x=>x.end>start&&x.start<end).map(s=>{
   const a=Math.max(s.start,start),z=Math.min(s.end,end),l=(a-start)/width*100,w=(z-a)/width*100;
-  const detail=addDetail({row:s,h});
+  const detail=addDetail({row:{...s,start:a,end:z},h});
   return '<button class="segment '+s.category+'" style="left:'+l+'%;width:'+w+'%" data-action="history-detail" data-index="'+detail+'" title="'+attr(clockShort(a)+' – '+clockShort(z)+' '+LABELS[s.category])+'" aria-label="'+attr(clockShort(a)+' to '+clockShort(z)+' '+LABELS[s.category])+'"></button>';
  });
  const points=h.points.filter(p=>p.timestamp>=start&&p.timestamp<end).map(p=>'<button class="point-mark" style="left:'+((p.timestamp-start)/width*100)+'%" data-action="history-detail" data-index="'+addDetail({point:p,h})+'" aria-label="'+attr(p.kind+' at '+clockShort(p.timestamp))+'" title="'+attr(p.kind+' '+clockShort(p.timestamp))+'"></button>');
@@ -113,7 +126,12 @@ function recordHTML(entry,h){
  const index=addDetail({...entry,h});
  if(entry.row){
   const r=entry.row;const title=r.type+(r.labelSnapshot&&r.labelSnapshot!==r.type?' · '+r.labelSnapshot:'');
-  const note=intervalNote(r,h.eligible);return '<button class="record" data-action="history-detail" data-index="'+index+'"><span class="dot '+r.category+'"></span><span class="record-content"><span class="rec-name">'+escape(title)+'</span><span class="rec-note">'+escape(note||LABELS[r.category]+(r.status?' · '+r.status:''))+'</span></span><span class="record-time">'+clockShort(r.start)+'–'+clockShort(r.end)+'<span class="record-dur" style="display:block">'+escape(durationText(r.end-r.start))+'</span></span></button>';
+  const note=intervalNote(r,h.eligible),refs=reflectionsForRow(h.reflections,r);
+  const marker=[r.plannedMinutes?'Session Check: '+r.checkStatus:'',refs.length?'Reflection'+(refs.length>1?'s ('+refs.length+')':''):''].filter(Boolean).join(' · ');
+  return '<div class="record-wrap"><button class="record" data-action="history-detail" data-index="'+index+'"><span class="dot '+r.category+'"></span><span class="record-content"><span class="rec-name">'+escape(title)+'</span><span class="rec-note">'+escape(note||(refs.length?refs[0].text:LABELS[r.category]+(r.status?' · '+r.status:'')))+'</span>'+(marker?'<span class="record-marker">'+escape(marker)+'</span>':'')+'</span><span class="record-time">'+clockShort(r.start)+'–'+clockShort(r.end)+'<span class="record-dur" style="display:block">'+escape(durationText(r.end-r.start))+'</span></span></button><button class="edit-btn block-edit" data-action="history-edit" data-index="'+index+'" aria-label="Edit '+attr(title)+'">Edit</button></div>';
+ }
+ if(entry.reflection){const r=entry.reflection,t=r.target;return '<div class="record-wrap"><button class="record" data-action="history-detail" data-index="'+index+'"><span class="dot Point"></span><span class="record-content"><span class="rec-name">Reflection — '+escape(t.blockType)+'</span><span class="rec-note">'+escape(r.text)+'</span><span class="record-marker">Original interval: '+escape(contextTime(t.start))+' – '+escape(contextTime(t.end))+'</span></span></button><button class="edit-btn block-edit" data-action="history-edit" data-index="'+index+'">Edit</button></div>';
+
  }
  const p=entry.point||entry.change||entry.ignored;
  let name=p.kind,note='';
@@ -125,7 +143,7 @@ function recordHTML(entry,h){
 function renderHistory(){
  historyDetails=[];
  const from=historyMode==='day'?historyDay:weekStart(historyDay),to=dayOffset(from,historyMode==='day'?1:7),h=historyFor(evs(),from,to,Date.now(),overnight);
- const entries=[...h.rows.map(r=>({time:r.start,row:r})),...h.points.map(p=>({time:p.timestamp,point:p})),...h.ignored.filter(e=>e.timestamp>=h.from&&e.timestamp<h.to).map(e=>({time:e.timestamp,ignored:e})),...evs().filter(e=>e.timestamp>=h.from&&e.timestamp<h.to&&(e.kind.startsWith('Achievement')||e.kind.startsWith('Recurrence'))).map(e=>({time:e.timestamp,change:e}))].sort((a,b)=>a.time-b.time);
+ const entries=[...h.rows.map(r=>({time:r.start,row:r})),...h.orphanReflections.map(r=>({time:Math.max(h.from,r.target.start),reflection:r})),...h.points.map(p=>({time:p.timestamp,point:p})),...h.ignored.filter(e=>e.timestamp>=h.from&&e.timestamp<h.to).map(e=>({time:e.timestamp,ignored:e})),...evs().filter(e=>e.timestamp>=h.from&&e.timestamp<h.to&&(e.kind.startsWith('Achievement')||e.kind.startsWith('Recurrence'))).map(e=>({time:e.timestamp,change:e}))].sort((a,b)=>a.time-b.time);
  let last='',records='';
  for(const entry of entries){const key=localDateKey(entry.time);if(key!==last&&historyMode==='week'){records+='<p class="day-divider">'+escape(dateFromKey(key).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}))+'</p>';last=key;}records+=recordHTML(entry,h);}
  const days=Array.from({length:historyMode==='day'?1:7},(_,i)=>dayOffset(from,i));
@@ -133,7 +151,7 @@ function renderHistory(){
  '<div class="legend">'+['Productive','Conscious','Neutral','Unintended','Unaccounted'].map(c=>'<span class="key"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (estimated)'}[c]||c)+'</span>').join('')+'<span class="key"><i class="dot Point"></i>Reflection</span></div></div><div class="summary-grid">'+Object.entries(h.totals).map(([c,v])=>'<div class="summary-item"><span class="summary-label"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (est.)'}[c]||c)+'</span><strong class="summary-value">'+escape(durationText(v))+'</strong></div>').join('')+'</div><p class="small muted">Unaccounted is unknown, not necessarily unproductive. Cool-off is neutral; estimates are separate.</p><div class="section-title"><h2>Chronology</h2></div><div class="history-list">'+(records||'<div class="card"><p class="empty">No entries for this period.</p></div>')+'</div>';
 }
 function closeDialog(invoke=true){
- if(!dlg.open)return;const cb=dialogClose;dialogClose=null;dialogHandler=null;dlg.close();if(invoke&&cb)cb();
+ if(!dlg.open)return;pinnedDetail=null;const cb=dialogClose;dialogClose=null;dialogHandler=null;dlg.close();if(invoke&&cb)cb();
 }
 function showDialog(title,body,handler=null,onClose=null){
  dialogHandler=handler;dialogClose=onClose;
@@ -147,7 +165,8 @@ const field=(label,inside,help='')=>'<label class="field">'+escape(label)+inside
 const inputText=(name,val='',attrs='')=>'<input type="text" name="'+name+'" value="'+attr(val)+'" '+attrs+'>';
 const textarea=(name,val='',attrs='')=>'<textarea name="'+name+'" '+attrs+'>'+escape(val)+'</textarea>';
 const contextSelect=c=>'<select name="context">'+CONTEXTS.map(x=>'<option '+(x===c?'selected':'')+'>'+x+'</option>').join('')+'</select>';
-async function commit(kind,fields,at=Date.now()){state=await append(kind,fields,at);lastSyncMessage='';render();return state;}
+async function commit(kind,fields,at=Date.now()){state=await append(kind,fields,at);render();return state;}
+async function commitMany(entries){if(!entries.length)return state;state=await appendMany(entries);render();return state;}
 async function beginSession(type,fields={},minutes=FIXED[type]){
  establishAudio();
  const current=getState();let labelSnapshot=type;
@@ -160,6 +179,7 @@ async function beginSession(type,fields={},minutes=FIXED[type]){
   const source=current.session?.type==='Start'||current.session?.type==='Focus'?current.session.achievementId:current.session?.sourceAchievementId;
   fields={recurrenceId:ent.id,context:ent.context,...(source?{sourceAchievementId:source,sourceAchievementLabel:plan().achievements.find(a=>a.id===source)?.description||current.session?.labelSnapshot||source}:{})};labelSnapshot=ent.label;
  }
+ if(type==='Between'){labelSnapshot=String(fields.label||'').trim()||'Between';fields={};}
  if(type==='Break'){
   const chosen=EXERCISES[Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*EXERCISES.length)];
   fields={...fields,exerciseId:chosen.id};labelSnapshot='Break';
@@ -203,8 +223,8 @@ function groupedOptions(items,isRec,id){
  }).join('');
 }
 function durationField(type){
- const values=type==='Focus'?[15,25,45,60,90]:[5,10,15,20];
- return field('Duration','<select name="duration" id="duration-choice">'+values.map(x=>'<option value="'+x+'" '+(x===(type==='Focus'?25:15)?'selected':'')+'>'+x+' minutes</option>').join('')+'<option value="custom">Custom</option></select>')+'<div id="custom-duration" hidden>'+field('Custom minutes','<input type="number" name="customMinutes" min="1" max="1440" step="1" value="30">')+'</div>';
+ const values=type==='Focus'?[15,25,45,60,90]:type==='Between'?[5,15,30,60,120]:[5,10,15,20];
+ return field('Duration','<select name="duration" id="duration-choice">'+values.map(x=>'<option value="'+x+'" '+(x===(type==='Focus'?25:type==='Between'?30:15)?'selected':'')+'>'+x+' minutes</option>').join('')+'<option value="custom">Custom</option></select>')+'<div id="custom-duration" hidden>'+field('Custom minutes','<input type="number" name="customMinutes" min="1" max="1440" step="1" value="30">')+'</div>';
 }
 function chooseWork(type,preselected=null){
  const isRec=type==='Switch',items=isRec?plan().recurrences.filter(x=>x.active):plan().achievements.filter(x=>x.progress<100);
@@ -217,6 +237,13 @@ function chooseWork(type,preselected=null){
  (type==='Start'?'<p class="small muted">Just five minutes. No result is required.</p>':durationField(type)),'Begin '+type),async fd=>{
   const id=String(fd.get('entity')),minutes=type==='Start'?5:fd.get('duration')==='custom'?Number(fd.get('customMinutes')):Number(fd.get('duration'));
   await beginSession(type,isRec?{recurrenceId:id}:{achievementId:id},minutes);
+ });
+ const c=$('#duration-choice');if(c)c.addEventListener('change',()=>$('#custom-duration').hidden=c.value!=='custom');
+}
+function openBetween(){
+ showDialog('Between',formMarkup(field('Activity (optional)',inputText('label','','maxlength="2000" placeholder="e.g. Gym end to end"'))+durationField('Between'),'Begin Between'),async fd=>{
+  const minutes=fd.get('duration')==='custom'?Number(fd.get('customMinutes')):Number(fd.get('duration'));
+  await beginSession('Between',{label:String(fd.get('label')||'')},minutes);
  });
  const c=$('#duration-choice');if(c)c.addEventListener('change',()=>$('#custom-duration').hidden=c.value!=='custom');
 }
@@ -241,38 +268,99 @@ function openReflection(type){
  await commit(type,fields);closeDialog(false);setView(type==='Reset'?'Control':'Plan');toast(type+' saved.');
  });
 }
-function openRestReflection(id){
- const s=projectSessions(evs()).sessions.find(e=>e.sessionId===id&&e.type==='Rest');if(!s)return;
- showDialog('Rest reflection',formMarkup(field('What did I do?',textarea('narrative',s.narrative||'','required maxlength="20000" placeholder="Describe what you did during this pause."')),'Save reflection','<button type="button" class="ghost" data-action="dialog-close">Not now</button>'),async fd=>{
- const narrative=String(fd.get('narrative')).trim();if(!narrative)throw new Error('Enter your reflection or choose Not now.');
- await commit('RestRecorded',{sessionId:id,narrative});deferredRest.add(id);closeDialog(false);toast('Rest reflection saved.');
- },()=>{deferredRest.add(id);render();});
+function checkOptions(current='Unverified',required=false){
+ return '<select name="checkStatus" '+(required?'required':'')+'>'+(current==='Unverified'?'<option value="" selected>'+(required?'Choose a response':'Unverified')+'</option>':'')+CHECK_STATUSES.map(x=>'<option '+(x===current?'selected':'')+'>'+x+'</option>').join('')+'</select>';
+}
+function currentPending(s=getState()){return pendingChecks(s.projection).filter(x=>!locallyDeferred.has(x.sessionId));}
+function noteEvent(target,text,reflectionId=crypto.randomUUID()){return {kind:'BlockReflected',fields:{target,reflectionId,text}};}
+async function deferChecks(ids){
+ const distinct=[...new Set(ids)];for(const id of distinct)locallyDeferred.add(id);
+ if(!distinct.length)return;
+ promptIds=[];closeDialog(false);
+ try{await commitMany(distinct.map(sessionId=>({kind:'SessionCheckDeferred',fields:{sessionId}})));toast('Session Check deferred to History.');}
+ catch(e){for(const id of distinct)locallyDeferred.delete(id);toast(errorMessage(e),true);}
+}
+function openSessionCheck(session,remaining){
+ const count=remaining.length;
+ promptIds=remaining.map(x=>x.sessionId);
+ const fields='<p class="check-session-title">'+escape(session.type)+(session.labelSnapshot!==session.type?' — '+escape(session.labelSnapshot):'')+'</p>'+
+ '<div class="detail-grid"><div><span>Planned</span>'+session.plannedMinutes+' min</div><div><span>Actual</span>'+escape(durationText(session.effectiveMs))+'</div></div>'+
+ field('Did you stay on track?',checkOptions('Unverified',true))+
+ field(session.type==='Rest'?'What did I do? (Reflection, optional)':'Reflection (optional)',textarea('reflection','','maxlength="20000" placeholder="Reflect freely."'));
+ showDialog('Session Check','<form class="form">'+fields+(count>1?'<p class="small muted">'+count+' sessions awaiting confirmation.</p>':'')+
+ '<div class="form-error" role="alert"></div><div class="actions"><button type="button" class="ghost" data-action="defer-check">Later</button>'+(count>1?'<button type="button" class="ghost" data-action="defer-check-all">Later all</button>':'')+'<button type="submit" class="primary">Save</button></div></form>',async fd=>{
+  const checkStatus=String(fd.get('checkStatus')||''),text=String(fd.get('reflection')||'').trim();
+  if(!CHECK_STATUSES.includes(checkStatus))throw new Error('Choose a response or Later.');
+  const latest=projectSessions(evs()).sessions.find(x=>x.sessionId===session.sessionId)||session;
+  const entries=[{kind:'SessionChecked',fields:{sessionId:session.sessionId,checkStatus}}];if(text)entries.push(noteEvent(reflectionTarget(latest),text));
+  await commitMany(entries);promptIds=[];closeDialog(false);toast('Session Check saved.');
+ },()=>{deferChecks([session.sessionId]);});
 }
 function choose(type){
  if(type==='Intention')return beginSession('Intention');
  if(['Start','Focus','Switch'].includes(type))return chooseWork(type);
+ if(type==='Between')return openBetween();
  if(type==='Break')return openBreak();
  if(type==='Rest')return beginSession('Rest');
  if(type==='Reset'||type==='Shutdown')return openReflection(type);
 }
 function openActivityMenu(){
- showDialog('Choose an activity','<div class="dialog-list">'+['Start','Focus','Switch','Break','Rest','Reset','Intention','Shutdown'].map(t=>'<button data-action="choose" data-type="'+t+'">'+t+' <span class="muted">›</span></button>').join('')+'</div>');
+ showDialog('Choose an activity','<div class="dialog-list">'+['Start','Focus','Switch','Between','Break','Rest','Reset','Intention','Shutdown'].map(t=>'<button data-action="choose" data-type="'+t+'">'+t+' <span class="muted">›</span></button>').join('')+'</div>');
+}
+function blockTitle(r){return r.type+(r.labelSnapshot&&r.labelSnapshot!==r.type?' · '+r.labelSnapshot:'');}
+function detailsMarkup(r,h){
+ const details=[['Category',LABELS[r.category]],['Included time',durationText(r.end-r.start)],['From',contextTime(r.start)],['To',contextTime(r.end)]];
+ if(r.plannedMinutes)details.push(['Planned',r.plannedMinutes+' min'],['Status',r.status],['Effective session',durationText(r.effectiveMs??r.end-r.start)],['Session Check',r.checkStatus]);
+ if(r.context)details.push(['Context',r.context]);const note=intervalNote(r,h.eligible);
+ return '<div class="detail-grid">'+details.map(([k,v])=>'<div><span>'+escape(k)+'</span>'+escape(v)+'</div>').join('')+'</div>'+(note?'<p class="detail-text">'+escape(note)+'</p>':'');
+}
+function noteMarkup(ref,index){
+ const t=ref.target;return '<div class="reflection-entry"><div class="detail-meta">'+escape(t.blockType+' · '+contextTime(t.start)+' – '+contextTime(t.end))+'<br>Updated '+escape(contextTime(ref.updatedAt))+'</div><p class="detail-text">'+escape(ref.text)+'</p><button class="edit-btn" data-action="edit-note" data-index="'+index+'" data-ref="'+attr(ref.reflectionId)+'">Edit reflection</button></div>';
 }
 function openDetail(index){
- const e=historyDetails[index];if(!e)return;const h=e.h;
+ const e=historyDetails[index];if(!e)return;const h=e.h;pinnedDetail={index,entry:e};
  if(e.row){
-  const r=e.row, details=[['Category',LABELS[r.category]],['Included time',durationText(r.end-r.start)],['From',contextTime(r.start)],['To',contextTime(r.end)]];
-  if(r.plannedMinutes){details.push(['Planned',r.plannedMinutes+' min'],['Status',r.status],['Effective session',durationText(r.effectiveMs??r.end-r.start)]);}
-  if(r.context)details.push(['Context',r.context]);const note=intervalNote(r,h.eligible);
-  showDialog(r.type+(r.labelSnapshot&&r.labelSnapshot!==r.type?' · '+r.labelSnapshot:''),
-  '<div class="detail-grid">'+details.map(([k,v])=>'<div><span>'+escape(k)+'</span>'+escape(v)+'</div>').join('')+'</div>'+(note?'<p class="detail-text">'+escape(note)+'</p>':'')+(r.type==='Rest'&&r.sessionId?'<div class="actions"><button data-action="rest-reflection" data-id="'+attr(r.sessionId)+'" class="primary">'+(r.restRecorded?'Edit reflection':'Add reflection')+'</button></div>':''));
+  const r=e.row,refs=reflectionsForRow(h.reflections,r);
+  showDialog(blockTitle(r),detailsMarkup(r,h)+refs.map(ref=>noteMarkup(ref,index)).join('')+
+   '<div class="actions"><button class="primary" data-action="history-edit" data-index="'+index+'">Edit</button>'+(refs.length?'<button class="ghost" data-action="new-note" data-index="'+index+'">Add reflection</button>':'')+'</div>');
+ }else if(e.reflection){
+  showDialog('Reflection',noteMarkup(e.reflection,index));
  }else{
   const p=e.point||e.change||e.ignored;let note=e.point?(p.kind==='Reset'?'Until now\n'+p.untilNow+'\n\nFrom now\n'+p.fromNow:p.narrative):e.change?Object.entries(p.patch).map(([k,v])=>k+': '+v+(k==='progress'?'%':'')).join('\n'):('Concurrent '+(p.type||p.kind)+' retained in audit, not counted in timeline.');
   showDialog(p.kind,'<p>'+escape(contextTime(p.timestamp))+'</p><div class="detail-text">'+escape(note)+'</div>');
  }
 }
+function openBlockEditor(index,refId=null,newNote=false){
+ const e=dlg.open&&pinnedDetail?.index===index?pinnedDetail.entry:historyDetails[index];if(!e||!e.row&&!e.reflection)return;
+ // Capture stable data, not the changing visual row index; renders may occur while the editor is open.
+ const row=e.row,initial=e.reflection||(!newNote&&row?reflectionsForRow(e.h.reflections,row).find(x=>refId?x.reflectionId===refId:true):null);
+ const refs=projectReflections(evs(),projectSessions(evs()).sessions),ref=initial?(refs.find(x=>x.reflectionId===initial.reflectionId)||initial):null;
+ const baseTarget=ref?.target||reflectionTarget(row);
+ const canCheck=!!row?.plannedMinutes&&row.status!=='Active';
+ const isLiveGap=row?.type==='Unaccounted'&&row.end===e.h.to;
+ const oldCheck=canCheck?(projectSessions(evs()).sessions.find(x=>x.sessionId===row.sessionId)?.checkStatus||'Unverified'):null;
+ const textField=field('Reflection (optional)',textarea('reflection',ref?.text||'','maxlength="20000" placeholder="What did I notice during this time?"'));
+ const title=row?blockTitle(row):'Reflection';
+ const info=row?detailsMarkup(row,e.h):'<p>'+escape(baseTarget.blockType+' · '+contextTime(baseTarget.start)+' – '+contextTime(baseTarget.end))+'</p>';
+ // Existing reflection can be cleared intentionally; prior versions remain in encrypted audit.
+ showDialog('Edit — '+title,info+formMarkup((canCheck?field('Session Check',checkOptions(oldCheck)):'')+textField,'Save changes'),async fd=>{
+  const text=String(fd.get('reflection')||'').trim(),checkStatus=String(fd.get('checkStatus')||'');
+  const entries=[];
+  if(canCheck&&CHECK_STATUSES.includes(checkStatus)&&checkStatus!==oldCheck)entries.push({kind:'SessionChecked',fields:{sessionId:row.sessionId,checkStatus}});
+  if((ref&&text!==ref.text)||(!ref&&text)){
+   let target=baseTarget;
+   if(!ref&&isLiveGap){
+    const current=getState(),now=Date.now();
+    if(current.type==='Unaccounted'&&current.unaccountedSince<=row.start)target={...baseTarget,end:Math.max(baseTarget.end,Math.min(now,+dateFromKey(dayOffset(localDateKey(row.start),1)),overnight?Infinity:localMinuteOnDay(localDateKey(row.start),e.h.settings.reportEnd)))};
+   }
+   entries.push(noteEvent(target,text,ref?.reflectionId||crypto.randomUUID()));
+  }
+  await commitMany(entries);closeDialog(false);toast(entries.length?'Changes saved.':'No changes.');
+ });
+}
 function openMenu(){
- showDialog('Mind Focus','<div class="dialog-list"><button data-action="sync">Sync <span class="muted">↻</span></button><button data-action="settings">Settings <span class="muted">›</span></button><button data-action="sync-settings">Sync configuration <span class="muted">›</span></button><button data-action="backup-export">Encrypted backup <span class="muted">›</span></button><button data-action="backup-restore">Restore backup <span class="muted">›</span></button>'+(credentials?'<button data-action="lock">Lock sync credentials</button>':'')+'<button data-action="about">About <span class="muted">v1.0</span></button></div>');
+ const result=lastSyncMessage||state.lastSyncResult||'',error=lastSyncError||state.lastSyncError||'';
+ showDialog('Mind Focus','<p class="small muted">'+escape(state.lastSync?'Last sync '+contextTime(state.lastSync):'Not yet synchronized')+'</p>'+(result?'<p class="small muted">Last result: '+escape(result)+'</p>':'')+(error?'<p class="warning">'+escape(error)+'</p>':'')+'<div class="dialog-list"><button data-action="sync" '+(syncing?'disabled':'')+'>'+(syncing?'Syncing…':'Sync')+' <span class="muted">↻</span></button><button data-action="settings">Settings <span class="muted">›</span></button><button data-action="sync-settings">Sync configuration <span class="muted">›</span></button><button data-action="backup-export">Encrypted backup <span class="muted">›</span></button><button data-action="backup-restore">Restore backup <span class="muted">›</span></button>'+(credentials?'<button data-action="lock">Lock sync credentials</button>':'')+'<button data-action="about">About <span class="muted">v1.1</span></button></div>');
 }
 function openSettings(){
  const s=plan().settings, tf=(k,l)=>field(l,'<input type="time" required name="'+k+'" value="'+timeInput(s[k])+'">');
@@ -288,12 +376,12 @@ function openSyncConfig(auto=false){
  showDialog('Configure Sync',formMarkup('<p>Use a separate private GitHub data repository. A fine-grained token needs Contents: read/write for that repository only. Use the same data passphrase on both devices.</p>'+
  connectionFields(c)+field('GitHub token','<input type="password" name="token" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="Fine-grained token">')+
  field('Data passphrase','<input type="password" name="secret" autocomplete="new-password" required minlength="12" placeholder="At least 12 characters">','Keep this passphrase safely. Losing it may make encrypted data inaccessible.')+
- '<label class="check"><input type="checkbox" name="remember" checked> Save token encrypted on this device (unlock after reopening).</label><p class="warning">The token and passphrase are never uploaded. Local journal data is stored in this browser; protect your device.</p>','Save configuration',state.connection?'<button type="button" class="danger" data-action="forget-credentials">Forget saved credentials</button>':''),async fd=>{
+ '<label class="check"><input type="checkbox" name="remember" checked> Save token encrypted on this device (unlock after reopening).</label><p class="warning">Only encrypted data is stored in GitHub; the token is sent in the API authorization header. Your passphrase stays on this device. Local journal data is stored in this browser; protect your device.</p>','Save configuration',state.connection?'<button type="button" class="danger" data-action="forget-credentials">Forget saved credentials</button>':''),async fd=>{
   const conn=validateConnection({owner:String(fd.get('owner')).trim(),repo:String(fd.get('repo')).trim(),branch:String(fd.get('branch')).trim(),path:String(fd.get('path')).trim()});
   const token=String(fd.get('token')).trim(),secret=String(fd.get('secret'));
   if(token.length<10||secret.length<12)throw new Error('Enter a token and a passphrase of at least 12 characters.');
   const vault=fd.has('remember')?await encrypt({token,connection:conn},secret,'mindfocus-vault'):null;
-  state=await metadata({connection:conn,vault});credentials={connection:conn,token,secret};lastSyncMessage='Ready to sync';closeDialog(false);render();toast('Sync configuration saved.');
+  state=await metadata({connection:conn,vault,lastSyncResult:'Ready to sync',lastSyncError:null,...(canonical(conn)!==canonical(state.connection)?{lastSync:null,localAck:null}:{})});credentials={connection:conn,token,secret};lastSyncMessage='Ready to sync';lastSyncError='';closeDialog(false);render();toast('Sync configuration saved.');
   if(auto)await runSync();
  });
 }
@@ -307,7 +395,7 @@ function unlockSync(){
 async function runSync(){
  if(syncing)return;
  if(!credentials){if(state.vault)return unlockSync();return openSyncConfig(true);}
- closeDialog(false);syncing=true;lastSyncMessage='';renderHeader();
+ closeDialog(false);syncing=true;lastSyncMessage='';lastSyncError='';renderHeader();toast('Syncing encrypted data…');
  try{
   const {connection,token,secret}=credentials,client=createGithubClient(connection,token);
   const result=await synchronize({client,secret,readLocal:async()=>(await read()).bundle,confirmCreate:async()=>window.confirm('Create the encrypted data file in '+connection.owner+'/'+connection.repo+' at '+connection.path+'? Only encrypted data will be uploaded.')});
@@ -315,8 +403,8 @@ async function runSync(){
   const pending=canonical(mergeBundles(state.bundle))!==canonical(result.bundle);
   lastSyncMessage=pending?'Sync complete · new local changes pending':'Sync complete';
   toast(lastSyncMessage+(state.bundle.conflicts.length?' · conflicts retained for audit':''));
- }catch(e){lastSyncMessage='Sync not completed';toast(errorMessage(e),true);}
- finally{syncing=false;render();}
+ }catch(e){lastSyncMessage='Sync not completed';lastSyncError=errorMessage(e);toast(lastSyncError,true);}
+ finally{try{state=await metadata({lastSyncResult:lastSyncMessage,lastSyncError:lastSyncError||null});}catch{}syncing=false;render();}
 }
 function download(name,content,type='text/plain;charset=utf-8'){
  const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -335,7 +423,7 @@ function backupRestore(){
   state=await mergeLocal(bundle);closeDialog(false);render();toast('Backup merged.');
  });
 }
-function about(){showDialog('About Mind Focus','<p>Mind Focus v1.0 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
+function about(){showDialog('About Mind Focus','<p>Mind Focus v1.1 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
 async function dispatch(el){
  const action=el.dataset.action;if(!action)return;
  if(syncing&&['sync-settings','forget-credentials','lock','reset-local'].includes(action)){toast('Wait for Sync to finish before changing credentials or resetting data.',true);return;}
@@ -356,7 +444,11 @@ async function dispatch(el){
    const active=getState();if(active.type!=='Active'||active.session.sessionId!==el.dataset.id){render();return;}
    const session=active.session;await commit('SessionEnded',{sessionId:session.sessionId,reason:'manual'});closeDialog(false);setView('Control');toast('Session ended.');break;
   }
-  case 'rest-reflection':openRestReflection(el.dataset.id);break;
+  case 'defer-check':return deferChecks(promptIds.slice(0,1));
+  case 'defer-check-all':return deferChecks(promptIds);
+  case 'history-edit':openBlockEditor(Number(el.dataset.index));break;
+  case 'edit-note':openBlockEditor(Number(el.dataset.index),el.dataset.ref);break;
+  case 'new-note':openBlockEditor(Number(el.dataset.index),null,true);break;
   case 'history-mode':historyMode=el.dataset.mode;render();break;
   case 'date-prev':historyDay=dayOffset(historyMode==='week'?weekStart(historyDay):historyDay,historyMode==='week'?-7:-1);render();break;
   case 'date-next':{const k=dayOffset(historyMode==='week'?weekStart(historyDay):historyDay,historyMode==='week'?7:1);historyDay=k>localDateKey()?localDateKey():k;render();break;}
@@ -370,13 +462,15 @@ async function dispatch(el){
   case 'sync-settings':openSyncConfig();break;
   case 'sync':return runSync();
   case 'lock':credentials=null;closeDialog(false);toast('Sync credentials locked.');renderHeader();break;
-  case 'forget-credentials':if(window.confirm('Forget credentials on this device? Local records and remote encrypted data remain.')){credentials=null;state=await metadata({connection:null,vault:null,lastSync:null,localAck:null});lastSyncMessage='';closeDialog(false);render();toast('Saved credentials forgotten.');}break;
+  case 'forget-credentials':if(window.confirm('Forget credentials on this device? Local records and remote encrypted data remain.')){credentials=null;state=await metadata({connection:null,vault:null,lastSync:null,localAck:null,lastSyncResult:null,lastSyncError:null});lastSyncMessage='';lastSyncError='';closeDialog(false);render();toast('Saved credentials forgotten.');}break;
   case 'backup-export':backupExport();break;
   case 'backup-restore':backupRestore();break;
   case 'reset-local':if(window.confirm('Delete ALL local Mind Focus events on this device? This cannot be undone without an encrypted backup or Sync. Remote data is not deleted.')){state=await resetData();closeDialog(false);setView('Control');toast('Local records reset.');}break;
   case 'about':about();break;
  }
 }
+document.addEventListener('pointerdown',establishAudio,{capture:true,passive:true});
+document.addEventListener('keydown',establishAudio,{capture:true});
 document.addEventListener('click',async e=>{
  const el=e.target.closest('button');if(!el||el.disabled)return;establishAudio();
  if(el.dataset.view){closeDialog(false);setView(el.dataset.view,true);return;}
@@ -397,33 +491,34 @@ document.addEventListener('change',e=>{
  if(e.target.id==='overnight'){overnight=e.target.checked;render();}
 });
 function updateClock(s){
- if(s.type!=='Active')return;const remaining=s.session.plannedEnd-Date.now(),str=timerText(remaining);const t=$('#timer'),h=$('#header-clock'),p=$('#timer-progress');if(t)t.textContent=str;if(h)h.textContent=str;
+ const v=residentTimer(s),str=timerText(v.ms,v.countdown),h=$('#header-clock');if(h)h.textContent=str;
+ $('#resident-timer').setAttribute('aria-label',v.label+' '+str+(v.countdown?' remaining':' elapsed')+'. Open Control');
+ if(s.type!=='Active')return;
+ const t=$('#timer'),p=$('#timer-progress');if(t)t.textContent=str;
  if(p)p.style.width=Math.max(0,Math.min(100,(Date.now()-s.session.start)/(s.session.plannedEnd-s.session.start)*100))+'%';
 }
-function maybeRestPrompt(s=getState()){
- if(dlg.open||saveBusy||syncing||s.type==='Active')return;
- const pend=pendingRest(s).find(x=>!deferredRest.has(x.sessionId));if(pend){openRestReflection(pend.sessionId);}
+function maybeSessionPrompt(s=getState()){
+ if(document.visibilityState!=='visible'||dlg.open||saveBusy||syncing)return;
+ const pend=currentPending(s);if(pend.length)openSessionCheck(pend[0],pend);
 }
 function tick(suppressAudio=false){
  if(!state)return;
  const n=Date.now(),s=getState(),key=stateKey(s),day=localDateKey(n),ctx=suggestContext(n,plan().settings);
- if(!suppressAudio&&observedActive&&document.visibilityState==='visible'){
-  const finished=s.projection.sessions.find(x=>x.sessionId===observedActive&&x.natural);
-  if(finished&&n-lastTick<2500&&n-finished.plannedEnd<2200&&n>=finished.plannedEnd){beep();}
- }
+ if(suppressAudio)expiryMonitor(s,n,false);
+ else observeExpiry(s);
  const finishedIntention=observedActive&&s.projection.sessions.some(x=>x.sessionId===observedActive&&x.type==='Intention'&&x.natural);
  if(finishedIntention&&view==='Plan')setView('Control');
  else if(key!==observedKey||day!==localDate||ctx!==lastPlanContext){render();}
  else updateClock(s);
- lastTick=n;localDate=day;observe(s);maybeRestPrompt(s);
+ lastTick=n;localDate=day;observe(s);maybeSessionPrompt(s);
 }
 channel?.addEventListener('message',async()=>{if(!state)return;try{state=await read();render();}catch(e){toast(errorMessage(e),true);}});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&state){read().then(v=>{state=v;tick(true);render();}).catch(e=>toast(errorMessage(e),true));}});
+document.addEventListener('visibilitychange',()=>{if(!state)return;if(document.visibilityState!=='visible'){expiryMonitor(getState(),Date.now(),false);return;}read().then(v=>{state=v;tick(true);render();}).catch(e=>toast(errorMessage(e),true));});
 window.addEventListener('pageshow',()=>{if(state)read().then(v=>{state=v;tick(true);render();}).catch(()=>{});});
 (async()=>{
  try{
   if(!window.isSecureContext||!crypto.subtle||!window.indexedDB)throw new Error('Open Mind Focus from HTTPS (GitHub Pages) or localhost. Direct file opening is not supported.');
-  state=await read();render();maybeRestPrompt();setInterval(()=>tick(),500);
+  state=await read();render();maybeSessionPrompt();setInterval(()=>tick(),250);
   if(navigator.storage?.persisted&&navigator.storage?.persist)navigator.storage.persisted().then(p=>{if(!p)navigator.storage.persist().catch(()=>{});}).catch(()=>{});
   if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>toast('Offline setup unavailable. Reload on HTTPS to retry.',true));
  }catch(e){main.innerHTML='<div class="card"><h2>Unable to start</h2><p class="muted">'+escape(errorMessage(e))+'</p></div>';}
