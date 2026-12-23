@@ -38,3 +38,5 @@ dialog{background:#1c282e;border:1px solid #4b6065;color:var(--text);border-radi
  .record-wrap{gap:4px}.block-edit{padding:5px 7px}.record-wrap .record{gap:6px;padding:10px 8px}
 }
 @media(max-width:350px){.mark{display:none}.brand-name{font-size:16px}.action{padding:9px 7px;gap:5px}.action-name{font-size:16px}.action-symbol{width:24px;height:24px}.nav-button{font-size:11px}}
+
+.horizon-icon{width:20px;height:20px;vertical-align:middle;margin-right:7px;flex-shrink:0}.daily-progress{margin:8px 0}.form .list-item{margin-bottom:10px}

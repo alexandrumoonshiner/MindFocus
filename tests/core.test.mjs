@@ -129,9 +129,9 @@ const modernSession=(type,t,min,fields={},dev='PC')=>({...session(type,t,min,fie
 test('v1 to v2 migration preserves every legacy event and rejects future schemas',()=>{
  const f=session('Focus',T,30),r=session('Rest',T+40*m,15),n=event('RestRecorded',T+56*m,{sessionId:r.sessionId,narrative:'Legacy reflection'});
  const old={schemaVersion:1,events:[f,r,n],conflicts:[]};const fresh=migrateBundle(old);
- assert.equal(fresh.schemaVersion,2);assert.deepEqual(fresh.events,old.events);assert.deepEqual(migrateBundle(fresh),fresh);
+ assert.equal(fresh.schemaVersion,3);assert.deepEqual(fresh.events,old.events);assert.deepEqual(migrateBundle(fresh),fresh);
  assert.equal(mergeBundles(old,fresh).events.length,3);assert.equal(pendingChecks(projectSessions(fresh.events,T+60*m)).length,0);
- assert.throws(()=>migrateBundle({schemaVersion:3,events:[],conflicts:[]}));
+ assert.throws(()=>migrateBundle({schemaVersion:4,events:[],conflicts:[]}));
  assert.throws(()=>validateBundle({schemaVersion:1,events:[modernSession('Between',T,210)],conflicts:[]}));
  const h=historyFor(fresh.events,localDateKey(T),localDateKey(T+24*60*m),T+60*m);
  assert.equal(h.reflections[0].text,'Legacy reflection');
@@ -208,8 +208,8 @@ test('Foreground expiration monitor emits once for each of the seven timers and 
 test('Remote schema 1 migrates to schema 2 with no duplicate events, then repeat sync does not write',async()=>{
  const b={schemaVersion:1,events:[ach('A')],conflicts:[]},secret='test legacy secret',remote={sha:'old',envelope:await encrypt(b,secret)};
  let puts=0;const client={verify:async()=>{},get:async()=>remote,put:async(envelope,sha)=>{assert.equal(sha,remote.sha);remote.envelope=envelope;remote.sha='new';puts++;return{ok:true,sha:'new'};}};
- const result=await synchronize({client,secret,readLocal:async()=>b});assert.equal(puts,1);assert.equal(result.bundle.schemaVersion,2);
- assert.deepEqual(result.bundle.events,b.events);assert.equal((await decodeBundle(remote.envelope,secret)).schemaVersion,2);
+ const result=await synchronize({client,secret,readLocal:async()=>b});assert.equal(puts,1);assert.equal(result.bundle.schemaVersion,3);
+ assert.deepEqual(result.bundle.events,b.events);assert.equal((await decodeBundle(remote.envelope,secret )).schemaVersion,3);
  await synchronize({client,secret,readLocal:async()=>result.bundle});assert.equal(puts,1);
 });
 test('Sync errors identify repository, branch, read, write and network without revealing token',async()=>{
@@ -220,4 +220,18 @@ test('Sync errors identify repository, branch, read, write and network without r
  await assert.rejects(mk(async()=>resp(403)).get(),/Read encrypted file.*403/);
  await assert.rejects(mk(async()=>resp(403)).put({},null),/Upload encrypted file.*403/);
  await assert.rejects(mk(async()=>{throw new Error(tok)}).verify(),e=>e.message.includes('network')&&!e.message.includes(tok));
+});
+
+test('v1.2 daily lifecycle preserves legacy horizon, progress and retrospective reflections',async()=>{
+ const {achievementDay,localDateKey,validEvent}=await import('../core.mjs');
+ const t=+new Date(2026,11,22,10),day=localDateKey(t),next=localDateKey(t+86400000);
+ const a=newEvent('AchievementCreated',t,{entityId:'goal12',patch:{description:'Project',context:'Professional',progress:0,horizon:'Multi Day'}});
+ const b=newEvent('AchievementUpdated',t+60000,{entityId:'goal12',patch:{progress:40}});
+ const r=newEvent('DailyAchievementReflected',t+86400000,{achievementId:'goal12',day,text:'Started despite resistance'});
+ const done=newEvent('AchievementUpdated',t+86400000+60000,{entityId:'goal12',patch:{progress:100}});
+ const events=[a,b,r,done];assert(events.every(validEvent));
+ const d=achievementDay(events,day,t+2*86400000)[0];assert.equal(d.progress,40);assert.equal(d.previous,0);assert.equal(d.reflection,r.text);assert.equal(d.status,'Progressed');
+ const d2=achievementDay(events,next,t+2*86400000)[0];assert.equal(d2.previous,40);assert.equal(d2.progress,100);assert.equal(d2.days,2);assert.equal(d2.progressDays,2);
+ const old={schemaVersion:2,events:[{...a,schemaVersion:2,patch:{description:'Old',context:'Professional',progress:0}}],conflicts:[]};assert.equal(projectPlan(migrateBundle(old).events).achievements[0].horizon,null);
+ assert.match(exportMarkdown(events,day, next,t+2*86400000),/Started despite resistance/);
 });

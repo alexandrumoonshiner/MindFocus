@@ -1,4 +1,4 @@
-import {emptyBundle,mergeBundles,validEvent,VERSION,migrateBundle,validateBundle} from './core.mjs?v=1.1.0';
+import {emptyBundle,mergeBundles,validEvent,VERSION,migrateBundle,validateBundle} from './core.mjs?v=1.2.0';
 let dbPromise;
 const uuid=()=>crypto.randomUUID();
 const defaultState=()=>({bundle:emptyBundle(),deviceId:uuid(),sequence:0,vault:null,connection:null,lastSync:null,localAck:null});

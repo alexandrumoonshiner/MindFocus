@@ -1,17 +1,22 @@
-# Mind Focus v1.1
+# Mind Focus v1.2 — Achievement Lifecycle
 
-**Mind Project — Agency, intention, action and recovery**
+Actualizare incrementală a PWA v1.1. Datele locale și configurarea Sync sunt păstrate.
 
-Aplicație PWA independentă, în limba engleză, actualizată incremental conform MindFocus_v1.1_Cerinte_centralizate.docx (23 decembrie 2026), peste versiunea v1.0. Funcționează local după încărcarea inițială și nu necesită backend propriu. Datele nu sunt simulate în aplicație.
+## Instalare
 
-## Actualizare de la v1.0 (pentru PC și iPhone deja configurate)
+1. Sincronizează ambele dispozitive în v1.1 și salvează un backup criptat.
+2. Înlocuiește fișierele din repository-ul de aplicație MindFocus cu cele din arhivă (nu repository-ul de date).
+3. Așteaptă GitHub Pages; redeschide PWA pe ambele dispozitive și verifică … → About → v1.2.
+4. Nu șterge datele site-ului și nu dezinstala PWA. Schema bundle 3 păstrează evenimentele vechi (1 și 2).
+5. Sincronizează numai după actualizarea ambelor dispozitive. Tokenul, passphrase-ul și repo-ul de date rămân neschimbate. Nu reveni la v1.1 după migrare.
 
-1. În **v1.0**, sincronizează ambele dispozitive: PC → telefon → PC, astfel încât toate evenimentele să fie consolidate. Recomandat: creează și păstrează o copie criptată (Encrypted backup), cu fraza ei secretă.
-2. Dezarhivează acest pachet și înlocuiește fișierele la rădăcina **aceluiași repository public de cod MindFocus**, cu commit într-o singură operațiune. Păstrează același URL, branch de publicare și scope. Repository-ul privat MindFocus-Data nu trebuie schimbat.
-3. Așteaptă finalizarea publicării GitHub Pages. Cu internet disponibil, închide și redeschide aplicația pe fiecare dispozitiv; reîncarcă pagina dacă este nevoie. În meniul inferior **… → About** verifică explicit **Mind Focus v1.1**. Dacă încă apare v1.0, închide taburile/instanțele vechi și reîncearcă după publicare.
-4. **Nu șterge datele site-ului și nu dezinstala PWA.** Se păstrează IndexedDB, identitatea PWA, vault-ul criptat al tokenului, istoricul și planul local. Migrarea promovează automat bundle-ul la schema 2, păstrând evenimentele v1 și ID-urile originale.
-5. După ce **ambele** dispozitive au v1.1, sincronizează din … → Sync. Deblochează vault-ul cu aceeași data passphrase. Nu este necesar un token nou, repo nou sau import/export manual.
-6. Nu reveni la v1.0 după primul Sync v1.1: v1.0 nu recunoaște schema 2. Păstrează backup-ul v1.0 și, la probleme, oprește Sync până la diagnostic; nu reseta datele locale.
+## Noutăți v1.2
+
+- Time horizon Single Day / Multi Day în Plan, simbol și text în selectorul Start/Focus. Realizările vechi rămân Not specified până la editare.
+- History Day/Week: Achievement Progress, timp Focus, durată calendaristică, reflecții editabile retrospectiv.
+- Shutdown: reflecții opționale per realizare, grupate după progres. Exportul Markdown include protocolul Daily Review & Next Day Priorities.
+- Start de 5 minute rămâne voluntar; nu există remindere noi.
+- Semnal 880 Hz: 200 ms, pauză 150 ms, 200 ms, pauză 150 ms, 700 ms. Redare unică la expirare naturală în foreground; iOS și volumul fizic necesită verificare.
 
 ## Noutăți v1.1
 

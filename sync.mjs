@@ -1,5 +1,5 @@
-import {mergeBundles,emptyBundle,canonical} from './core.mjs?v=1.1.0';
-import {encrypt,decodeBundle,utf8ToBase64,base64ToUtf8} from './crypto.mjs?v=1.1.0';
+import {mergeBundles,emptyBundle,canonical} from './core.mjs?v=1.2.0';
+import {encrypt,decodeBundle,utf8ToBase64,base64ToUtf8} from './crypto.mjs?v=1.2.0';
 export const DEFAULT_CONNECTION={owner:'',repo:'',branch:'main',path:'mindfocus-data.enc.json'};
 export function validateConnection(c){
  if(!c||!/^[-A-Za-z0-9]+$/.test(c.owner)||!/^[-.A-Za-z0-9_]+$/.test(c.repo)||!c.branch||c.branch.length>200||!c.path||c.path.length>200||c.path.split('/').some(s=>!s||s==='.'||s==='..')||!c.path.endsWith('.json'))throw new Error('Check owner, repository, branch and encrypted JSON path.');

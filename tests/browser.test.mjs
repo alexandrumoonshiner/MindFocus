@@ -74,9 +74,9 @@ try{
  await shot(p,'desktop-control');
  await nav(p,'Plan');
  await click(p,'[data-action="add-ach"][data-context="Professional"]');
- await fill(p,'dialog [name="description"]','Analysis');await save(p);
+ await fill(p,'dialog [name="description"]','Analysis');await p.locator('[name="horizon"]').selectOption('Multi Day');await save(p);
  await click(p,'[data-action="add-ach"][data-context="Personal"]');
- await fill(p,'dialog [name="description"]','Read a book');await fill(p,'dialog [name="progress"]',100);await save(p);
+ await fill(p,'dialog [name="description"]','Read a book');await p.locator('[name="horizon"]').selectOption('Single Day');await fill(p,'dialog [name="progress"]',100);await save(p);
  await click(p,'.closed summary');await click(p,'.closed [data-action="edit-ach"]');
  await fill(p,'dialog [name="progress"]',25);await save(p);
  await click(p,'[data-action="add-rec"][data-context="Professional"]');

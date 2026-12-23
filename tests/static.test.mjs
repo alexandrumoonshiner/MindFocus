@@ -6,7 +6,7 @@ const read=name=>readFile(new URL(name,root),'utf8');
 test('PWA shell and all precache assets exist, no remote script/font dependencies',async()=>{
  const html=await read('index.html'),sw=await read('sw.js'),manifest=JSON.parse(await read('manifest.webmanifest'));
  assert.equal(manifest.display,'standalone');assert.equal(manifest.scope,'./');assert.equal(manifest.start_url,'./');
- assert.match(html,/src="\.\/app\.mjs\?v=1\.1\.0"/);assert.match(html,/Content-Security-Policy/);assert.match(html,/connect-src 'self' https:\/\/api\.github\.com/);
+ assert.match(html,/src="\.\/app\.mjs\?v=1\.2\.0"/);assert.match(html,/Content-Security-Policy/);assert.match(html,/connect-src 'self' https:\/\/api\.github\.com/);
  assert(!/<script[^>]+src="https?:/.test(html));assert(!/<link[^>]+href="https?:/.test(html));
  for(const asset of [...sw.matchAll(/'\.\/([^']+)'/g)].map(x=>x[1]).filter(x=>!x.includes('index.html#')))await access(new URL(asset.split('?')[0],root));
  for(const icon of manifest.icons){const data=await readFile(new URL(icon.src,root));assert.equal(data.readUInt32BE(16),Number(icon.sizes.split('x')[0]));assert.equal(data.readUInt32BE(20),Number(icon.sizes.split('x')[1]));}

@@ -1,7 +1,7 @@
-import {MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical,CHECK_STATUSES,pendingChecks,residentTimer,createExpiryMonitor,reflectionTarget,reflectionsForRow,projectReflections} from './core.mjs?v=1.1.0';
-import {read,append,appendMany,metadata,mergeLocal,resetData,channel} from './storage.mjs?v=1.1.0';
-import {encrypt,decrypt,decodeBundle} from './crypto.mjs?v=1.1.0';
-import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs?v=1.1.0';
+import {achievementDay,MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical,CHECK_STATUSES,pendingChecks,residentTimer,createExpiryMonitor,reflectionTarget,reflectionsForRow,projectReflections} from './core.mjs?v=1.2.0';
+import {read,append,appendMany,metadata,mergeLocal,resetData,channel} from './storage.mjs?v=1.2.0';
+import {encrypt,decrypt,decodeBundle} from './crypto.mjs?v=1.2.0';
+import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs?v=1.2.0';
 
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dialog'), di=$('#dialog-inner');
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -36,9 +36,9 @@ async function beep(){
   if(!audioContext||document.visibilityState!=='visible')return;
   const started=Date.now();if(audioContext.state!=='running')await audioContext.resume();
   if(audioContext.state!=='running'||document.visibilityState!=='visible'||Date.now()-started>1500)return;
-  const t=audioContext.currentTime,osc=audioContext.createOscillator(),gain=audioContext.createGain();
-  osc.type='sine';osc.frequency.setValueAtTime(660,t);gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.14,t+.025);gain.gain.exponentialRampToValueAtTime(.0001,t+.32);
-  osc.connect(gain);gain.connect(audioContext.destination);osc.start(t);osc.stop(t+.34);
+  for(const [offset,length] of [[0,.2],[.35,.2],[.7,.7]]){
+   const t=audioContext.currentTime+offset,osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type='sine';osc.frequency.setValueAtTime(880,t);gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.22,t+.015);gain.gain.exponentialRampToValueAtTime(.0001,t+length-.01);osc.connect(gain);gain.connect(audioContext.destination);osc.start(t);osc.stop(t+length);
+  }
  }catch{}
 }
 function observeExpiry(s,allow=true){if(expiryMonitor(s,Date.now(),allow&&document.visibilityState==='visible'))beep();}
@@ -86,8 +86,9 @@ function renderControl(s){
  (!hasIntention?'<div class="notice"><div><h3>Intention</h3><p>Review your realizations for 15 minutes.</p></div><button data-action="intention" class="ghost">Review plan</button></div>':'')+
  '<div class="grid-actions">'+actionCard('Start','Getting started','5 min','▷')+actionCard('Focus','Staying on track','Choose time','◎')+actionCard('Switch','Productive mini break','Choose time','⇄')+actionCard('Between','Everyday activities','Choose time','↔')+actionCard('Break','Getting back above the line','5 min','↶')+actionCard('Rest','Taking a conscious pause','15 min','Ⅱ')+actionCard('Reset','Reclaiming the day','','↻',true)+'</div></div>';
 }
+function horizonIcon(a){const h=a.horizon||'Not specified';return '<svg class="horizon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" role="img" aria-label="'+h+'"><title>'+h+'</title><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>'+ (a.horizon==='Single Day'?'<path d="m8 15 3 3 5-6"/>':a.horizon==='Multi Day'?'<path d="M7 15h10m-3-3 3 3-3 3"/>':'<path d="M9 14h6m-3 3h.01"/>')+'</svg>';}
 function achCard(a,closed=false){
- return '<div class="list-item"><div class="list-row"><span class="list-name">'+escape(a.description)+'</span><button class="edit-btn" data-action="edit-ach" data-id="'+attr(a.id)+'">'+(closed?'Edit / reopen':'Edit')+'</button></div><div class="ach-meter"><div class="progress-track" role="progressbar" aria-valuenow="'+a.progress+'" aria-valuemax="100" aria-label="Manual progress"><div class="progress-fill" style="width:'+a.progress+'%"></div></div><span>'+a.progress+'%</span></div><div class="detail-meta">Created '+escape(dateOnly(a.createdAt))+' · Updated '+escape(contextTime(a.updatedAt))+(a.completedAt?'<br>Completed '+escape(contextTime(a.completedAt)):'')+'</div></div>';
+ return '<div class="list-item"><div class="list-row"><span class="list-name">'+horizonIcon(a)+escape(a.description)+'</span><button class="edit-btn" data-action="edit-ach" data-id="'+attr(a.id)+'">'+(closed?'Edit / reopen':'Edit')+'</button></div><div class="ach-meter"><div class="progress-track" role="progressbar" aria-valuenow="'+a.progress+'" aria-valuemax="100" aria-label="Manual progress"><div class="progress-fill" style="width:'+a.progress+'%"></div></div><span>'+a.progress+'%</span></div><div class="detail-meta">Created '+escape(dateOnly(a.createdAt))+' · Updated '+escape(contextTime(a.updatedAt))+(a.completedAt?'<br>Completed '+escape(contextTime(a.completedAt)):'')+'</div></div>';
 }
 function contextCard(c,content,add,showSuggested){
  return '<section class="context-card '+(showSuggested?'suggested':'')+'"><div class="context-header"><h3>'+c+'</h3>'+(showSuggested?'<span class="context-tag">Suggested now</span>':'')+'</div>'+content+'<button class="ghost" data-action="'+add+'" data-context="'+c+'">+ Add</button></section>';
@@ -148,7 +149,7 @@ function renderHistory(){
  for(const entry of entries){const key=localDateKey(entry.time);if(key!==last&&historyMode==='week'){records+='<p class="day-divider">'+escape(dateFromKey(key).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}))+'</p>';last=key;}records+=recordHTML(entry,h);}
  const days=Array.from({length:historyMode==='day'?1:7},(_,i)=>dayOffset(from,i));
  main.innerHTML='<div class="page-head"><div><p class="eyebrow">Developing awareness</p><h1>History</h1></div></div><div class="history-tools"><div class="segmented" aria-label="Period"><button class="'+(historyMode==='day'?'selected':'')+'" data-action="history-mode" data-mode="day">Day</button><button class="'+(historyMode==='week'?'selected':'')+'" data-action="history-mode" data-mode="week">Week</button></div><div class="date-nav"><button data-action="date-prev" aria-label="Previous period">‹</button><input id="history-date" type="date" aria-label="Choose date" value="'+historyDay+'" max="'+localDateKey()+'"><button data-action="date-next" '+(dayOffset(from,historyMode==='day'?1:7)>localDateKey()?'disabled':'')+' aria-label="Next period">›</button></div><button class="export-btn" data-action="export">Export '+(historyMode==='day'?'Day':'Week')+'</button></div><div class="history-title"><div><h2>Above &amp; Below the Line</h2><p>'+escape(rangeTitle(from,to))+'</p></div></div><label class="check"><input type="checkbox" id="overnight" '+(overnight?'checked':'')+'> Show full day and include overnight gaps</label><div class="chart-card">'+days.map(key=>chartDay(key,h,historyMode==='week')).join('')+
- '<div class="legend">'+['Productive','Conscious','Neutral','Unintended','Unaccounted'].map(c=>'<span class="key"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (estimated)'}[c]||c)+'</span>').join('')+'<span class="key"><i class="dot Point"></i>Reflection</span></div></div><div class="summary-grid">'+Object.entries(h.totals).map(([c,v])=>'<div class="summary-item"><span class="summary-label"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (est.)'}[c]||c)+'</span><strong class="summary-value">'+escape(durationText(v))+'</strong></div>').join('')+'</div><p class="small muted">Unaccounted is unknown, not necessarily unproductive. Cool-off is neutral; estimates are separate.</p><div class="section-title"><h2>Chronology</h2></div><div class="history-list">'+(records||'<div class="card"><p class="empty">No entries for this period.</p></div>')+'</div>';
+ '<div class="legend">'+['Productive','Conscious','Neutral','Unintended','Unaccounted'].map(c=>'<span class="key"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (estimated)'}[c]||c)+'</span>').join('')+'<span class="key"><i class="dot Point"></i>Reflection</span></div></div><div class="summary-grid">'+Object.entries(h.totals).map(([c,v])=>'<div class="summary-item"><span class="summary-label"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (est.)'}[c]||c)+'</span><strong class="summary-value">'+escape(durationText(v))+'</strong></div>').join('')+'</div><p class="small muted">Unaccounted is unknown, not necessarily unproductive. Cool-off is neutral; estimates are separate.</p><div class="section-title"><h2>Achievement Progress</h2></div>'+days.filter(d=>d<=localDateKey()).map(d=>'<section class="card"><h3>'+d+'</h3>'+dailyReviewMarkup(d)+'<button class="ghost" data-action="daily-review" data-day="'+d+'">Edit reflections</button></section>').join('')+'<div class="section-title"><h2>Chronology</h2></div><div class="history-list">'+(records||'<div class="card"><p class="empty">No entries for this period.</p></div>')+'</div>';
 }
 function closeDialog(invoke=true){
  if(!dlg.open)return;pinnedDetail=null;const cb=dialogClose;dialogClose=null;dialogHandler=null;dlg.close();if(invoke&&cb)cb();
@@ -194,10 +195,12 @@ function openEditAchievement(id,category=selectedContext(),after=null){
  showDialog(a?'Edit realization':'Add realization',formMarkup(
  field('Realization',textarea('description',a?.description||'','required maxlength="2000" placeholder="What do I want to achieve?"'))+
  field('Context',contextSelect(a?.context||category))+
+ field('Time horizon','<select name="horizon" required><option value="" '+(!a?.horizon?'selected':'')+'>Choose horizon</option>'+['Single Day','Multi Day'].map(h=>'<option '+(a?.horizon===h?'selected':'')+'>'+h+'</option>').join('')+'</select>')+
  field('Progress (%)','<div class="form-grid"><input id="progress-range" type="range" min="0" max="100" step="1" value="'+(a?.progress??0)+'" aria-label="Progress slider"><input id="progress-number" type="number" name="progress" min="0" max="100" step="1" value="'+(a?.progress??0)+'" required></div>','100% moves the realization to Closed.'),a?'Save changes':'Add realization'),async fd=>{
   const description=String(fd.get('description')).trim(),c=String(fd.get('context')),progress=Number(fd.get('progress'));
   if(!description)throw new Error('Enter a realization.');
-  const patch={description,context:c,progress},entityId=a?.id||crypto.randomUUID();
+  const horizon=String(fd.get('horizon')||'');if(!['Single Day','Multi Day'].includes(horizon))throw new Error('Choose a time horizon.');
+  const patch={description,context:c,progress,horizon},entityId=a?.id||crypto.randomUUID();
   await commit(a?'AchievementUpdated':'AchievementCreated',{entityId,patch});closeDialog(false);toast(progress===100?'Realization completed.':'Realization saved.');
   if(after)after(entityId);
  });
@@ -219,7 +222,7 @@ function groupedOptions(items,isRec,id){
  const ctx=context(),order=ctx==='Personal'?['Personal','Professional']:CONTEXTS;
  const preferred=items.find(a=>a.id===id)||items.find(a=>a.context===ctx)||items[0];
  return order.map(c=>{
-  const group=items.filter(a=>a.context===c);return group.length?'<optgroup label="'+c+(ctx===c?' · suggested':'')+'">'+group.map(a=>'<option value="'+attr(a.id)+'" '+(a.id===preferred?.id?'selected':'')+'>'+escape(isRec?a.label:a.description+' — '+a.progress+'%')+'</option>').join('')+'</optgroup>':'';
+  const group=items.filter(a=>a.context===c);return group.length?'<optgroup label="'+c+(ctx===c?' · suggested':'')+'">'+group.map(a=>'<option value="'+attr(a.id)+'" '+(a.id===preferred?.id?'selected':'')+'>'+escape(isRec?a.label:(a.horizon==='Single Day'?'▣ Single Day · ':a.horizon==='Multi Day'?'▤ Multi Day · ':'□ Not specified · ')+a.description+' — '+a.progress+'%')+'</option>').join('')+'</optgroup>':'';
  }).join('');
 }
 function durationField(type){
@@ -258,14 +261,19 @@ function openBreak(){
  });
  $('#estimate-choice').addEventListener('change',e=>$('#estimate-custom').hidden=e.target.value!=='custom');
 }
+function dailyReviewMarkup(day,editable=false){
+ const rows=achievementDay(evs(),day);const summary='<p class="small muted">'+rows.filter(a=>a.status==='Completed').length+' completed · '+rows.filter(a=>a.status==='Progressed').length+' progressed · '+rows.filter(a=>a.horizon==='Single Day'&&a.progress<100).length+' Single Day open</p>';return summary+(['Completed','Progressed','Revised','No progress'].map(status=>{const group=rows.filter(a=>a.status===status);return group.length?'<h3>'+status+'</h3>'+group.map(a=>'<div class="list-item"><div class="list-name">'+horizonIcon(a)+escape(a.description)+'</div><p class="small muted">'+a.previous+'% → '+a.progress+'% · '+a.days+' calendar day(s) · Focus today '+escape(durationText(a.dailyFocusMs))+'</p><div class="progress-track daily-progress"><div class="progress-fill" style="width:'+a.progress+'%"></div></div><p class="small muted">Created '+escape(localDateKey(a.createdAt))+(a.completedAt?' · Completed '+escape(localDateKey(a.completedAt)):'')+' · Total Focus '+escape(durationText(a.focusMs))+' / '+a.focusCount+' sessions · '+a.progressDays+' progress days</p>'+(editable?field(status==='Completed'?'What contributed to success?':status==='No progress'?'What held me back? (or deliberate priority)': 'What helped or limited progress?',textarea('review-'+a.id,a.reflection,'maxlength="20000"')):(a.reflection?'<p class="detail-text">'+escape(a.reflection)+'</p>':''))+'</div>').join(''):'';}).join('')||'<p class="empty">No achievements for this day.</p>');
+}
+function reviewEntries(day,fd,rows){return rows.flatMap(a=>{const raw=fd.get('review-'+a.id);if(raw===null)return [];const text=String(raw).trim();return text===a.reflection?[]:[{kind:'DailyAchievementReflected',fields:{achievementId:a.id,day,text}}];});}
+function openDailyReview(day){const rows=achievementDay(evs(),day);showDialog('Daily Achievement Reflection — '+day,formMarkup(dailyReviewMarkup(day,true),'Save reflections'),async fd=>{await commitMany(reviewEntries(day,fd,rows));closeDialog(false);toast('Reflections saved.');});}
 function openReflection(type){
- const isReset=type==='Reset';
+ const isReset=type==='Reset',day=localDateKey(),rows=isReset?[]:achievementDay(evs(),day);
  showDialog(type,formMarkup(isReset?
  field('Until now',textarea('untilNow','','required maxlength="20000" placeholder="How have I been until this moment?"'))+field('From now',textarea('fromNow','','required maxlength="20000" placeholder="How do I choose to continue?"')):
- field('How did the day go?',textarea('narrative','','required maxlength="20000" placeholder="Reflect freely."')),'Save reflection'),async fd=>{
+ field('How did the day go?',textarea('narrative','','maxlength="20000" placeholder="Reflect freely (optional)."'))+'<h2>Daily Achievement Reflection</h2>'+dailyReviewMarkup(day,true),'Save reflection'),async fd=>{
  const fields=isReset?{untilNow:String(fd.get('untilNow')).trim(),fromNow:String(fd.get('fromNow')).trim()}:{narrative:String(fd.get('narrative')).trim()};
- if(Object.values(fields).some(x=>!x))throw new Error('Enter your reflection.');
- await commit(type,fields);closeDialog(false);setView(type==='Reset'?'Control':'Plan');toast(type+' saved.');
+ if(isReset&&Object.values(fields).some(x=>!x))throw new Error('Enter your reflection.');
+ if(isReset)await commit(type,fields);else await commitMany([{kind:type,fields:{narrative:fields.narrative||'No general reflection recorded.'}},...reviewEntries(day,fd,rows)]);closeDialog(false);setView(type==='Reset'?'Control':'Plan');toast(type+' saved.');
  });
 }
 function checkOptions(current='Unverified',required=false){
@@ -360,7 +368,7 @@ function openBlockEditor(index,refId=null,newNote=false){
 }
 function openMenu(){
  const result=lastSyncMessage||state.lastSyncResult||'',error=lastSyncError||state.lastSyncError||'';
- showDialog('Mind Focus','<p class="small muted">'+escape(state.lastSync?'Last sync '+contextTime(state.lastSync):'Not yet synchronized')+'</p>'+(result?'<p class="small muted">Last result: '+escape(result)+'</p>':'')+(error?'<p class="warning">'+escape(error)+'</p>':'')+'<div class="dialog-list"><button data-action="sync" '+(syncing?'disabled':'')+'>'+(syncing?'Syncing…':'Sync')+' <span class="muted">↻</span></button><button data-action="settings">Settings <span class="muted">›</span></button><button data-action="sync-settings">Sync configuration <span class="muted">›</span></button><button data-action="backup-export">Encrypted backup <span class="muted">›</span></button><button data-action="backup-restore">Restore backup <span class="muted">›</span></button>'+(credentials?'<button data-action="lock">Lock sync credentials</button>':'')+'<button data-action="about">About <span class="muted">v1.1</span></button></div>');
+ showDialog('Mind Focus','<p class="small muted">'+escape(state.lastSync?'Last sync '+contextTime(state.lastSync):'Not yet synchronized')+'</p>'+(result?'<p class="small muted">Last result: '+escape(result)+'</p>':'')+(error?'<p class="warning">'+escape(error)+'</p>':'')+'<div class="dialog-list"><button data-action="sync" '+(syncing?'disabled':'')+'>'+(syncing?'Syncing…':'Sync')+' <span class="muted">↻</span></button><button data-action="settings">Settings <span class="muted">›</span></button><button data-action="sync-settings">Sync configuration <span class="muted">›</span></button><button data-action="backup-export">Encrypted backup <span class="muted">›</span></button><button data-action="backup-restore">Restore backup <span class="muted">›</span></button>'+(credentials?'<button data-action="lock">Lock sync credentials</button>':'')+'<button data-action="about">About <span class="muted">v1.2</span></button></div>');
 }
 function openSettings(){
  const s=plan().settings, tf=(k,l)=>field(l,'<input type="time" required name="'+k+'" value="'+timeInput(s[k])+'">');
@@ -423,7 +431,7 @@ function backupRestore(){
   state=await mergeLocal(bundle);closeDialog(false);render();toast('Backup merged.');
  });
 }
-function about(){showDialog('About Mind Focus','<p>Mind Focus v1.1 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
+function about(){showDialog('About Mind Focus','<p>Mind Focus v1.2 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
 async function dispatch(el){
  const action=el.dataset.action;if(!action)return;
  if(syncing&&['sync-settings','forget-credentials','lock','reset-local'].includes(action)){toast('Wait for Sync to finish before changing credentials or resetting data.',true);return;}
@@ -449,6 +457,7 @@ async function dispatch(el){
   case 'history-edit':openBlockEditor(Number(el.dataset.index));break;
   case 'edit-note':openBlockEditor(Number(el.dataset.index),el.dataset.ref);break;
   case 'new-note':openBlockEditor(Number(el.dataset.index),null,true);break;
+  case 'daily-review':openDailyReview(el.dataset.day);break;
   case 'history-mode':historyMode=el.dataset.mode;render();break;
   case 'date-prev':historyDay=dayOffset(historyMode==='week'?weekStart(historyDay):historyDay,historyMode==='week'?-7:-1);render();break;
   case 'date-next':{const k=dayOffset(historyMode==='week'?weekStart(historyDay):historyDay,historyMode==='week'?7:1);historyDay=k>localDateKey()?localDateKey():k;render();break;}

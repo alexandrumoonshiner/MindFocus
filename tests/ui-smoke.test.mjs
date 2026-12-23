@@ -16,7 +16,7 @@ test('UI module initializes and renders Control, Plan, History and selection dia
  try{
   Date.now=()=>now;
   globalThis.FormData=class {constructor(form){this.values=form.values;}get(name){return this.values[name]??null;}has(name){return name in this.values;}};
-  globalThis.window={isSecureContext:true,indexedDB:{},scrollTo(){},addEventListener(){},AudioContext:class{state='running';currentTime=1;destination={};resume(){return Promise.resolve();}createOscillator(){let freq=0;return {type:'sine',frequency:{setValueAtTime(v){freq=v;}},connect(){},start(){if(freq===660)beeps++;},stop(){}};}createGain(){return {connect(){},gain:{value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}}};}}};
+  globalThis.window={isSecureContext:true,indexedDB:{},scrollTo(){},addEventListener(){},AudioContext:class{state='running';currentTime=1;destination={};resume(){return Promise.resolve();}createOscillator(){let freq=0;return {type:'sine',frequency:{setValueAtTime(v){freq=v;}},connect(){},start(){if(freq===880)beeps++;},stop(){}};}createGain(){return {connect(){},gain:{value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}}};}}};
   globalThis.document={visibilityState:'visible',querySelector:node,querySelectorAll:()=>[],addEventListener:(type,fn)=>{listeners[type]=fn;}};
   globalThis.setInterval=fn=>{tick=fn;return 0;};
   Object.defineProperty(globalThis,'navigator',{value:{},configurable:true});
@@ -34,12 +34,12 @@ test('UI module initializes and renders Control, Plan, History and selection dia
   assert.equal(node('#resident-type').textContent,'BETWEEN');assert.match(node('#header-clock').textContent,/03:30:00/);
   await click({view:'Plan'});assert.equal(node('#resident-type').textContent,'BETWEEN');
   await click({view:'History'});assert.equal(node('#resident-type').textContent,'BETWEEN');
-  now+=210*60000-100;tick();now+=250;tick();assert.equal(beeps,1);assert.equal(node('#resident-type').textContent,'COOL-OFF');assert.match(node('#dialog-inner').innerHTML,/Session Check/);
-  now+=6*60000;tick();assert.equal(node('#resident-type').textContent,'UNACCOUNTED');assert.equal(beeps,1);assert.equal(node('#dialog').open,true);
+  now+=210*60000-100;tick();now+=250;tick();assert.equal(beeps,3);assert.equal(node('#resident-type').textContent,'COOL-OFF');assert.match(node('#dialog-inner').innerHTML,/Session Check/);
+  now+=6*60000;tick();assert.equal(node('#resident-type').textContent,'UNACCOUNTED');assert.equal(beeps,3);assert.equal(node('#dialog').open,true);
   await submit({checkStatus:'On Track',reflection:'Gym travel and pack'});assert.equal(node('#dialog').open,false);
   await click({view:'Control'});await click({action:'choose',type:'Between'});await submit({label:'Errand',duration:'15'});
   now+=60000;tick();const id=(await (await import(dataUrl)).read()).bundle.events.filter(e=>e.kind==='SessionStarted').at(-1).sessionId;
-  await click({action:'end-session',id});tick();assert.match(node('#dialog-inner').innerHTML,/Session Check/);assert.equal(node('#resident-type').textContent,'UNACCOUNTED');assert.equal(beeps,1);
+  await click({action:'end-session',id});tick();assert.match(node('#dialog-inner').innerHTML,/Session Check/);assert.equal(node('#resident-type').textContent,'UNACCOUNTED');assert.equal(beeps,3);
   await click({action:'defer-check'});tick();assert.equal(node('#dialog').open,false);
   now+=2*60000;tick();await click({view:'History'});
   assert.match(node('#main').innerHTML,/Gym end to end/);assert.match(node('#main').innerHTML,/Session Check: On Track/);assert.match(node('#main').innerHTML,/Session Check: Unverified/);
@@ -49,7 +49,11 @@ test('UI module initializes and renders Control, Plan, History and selection dia
   const data=(await (await import(dataUrl)).read()).bundle.events;
   const refs=projectReflections(data,projectSessions(data,now).sessions);
   assert(refs.some(r=>r.text==='Gym travel and pack'));const gap=refs.find(r=>r.text==='Gap awareness');assert(gap);assert.equal(gap.target.end,now);
-  assert.equal(beeps,1);assert.match(node('#main').innerHTML,/Reflection/);
+  assert.equal(beeps,3);assert.match(node('#main').innerHTML,/Reflection/);
+  await click({view:'Plan'});await click({action:'edit-ach',id:'goal'});assert.match(node('#dialog-inner').innerHTML,/Time horizon/);await submit({description:'Mock realization',context:'Personal',progress:'40',horizon:'Multi Day'});
+  await click({view:'Control'});await click({action:'choose',type:'Start'});assert.match(node('#dialog-inner').innerHTML,/Multi Day/);await click({action:'dialog-close'});
+  await click({action:'choose',type:'Shutdown'});assert.match(node('#dialog-inner').innerHTML,/Daily Achievement Reflection/);await submit({narrative:'', 'review-goal':'Restart helped'});
+  await click({view:'History'});assert.match(node('#main').innerHTML,/Restart helped/);await click({action:'daily-review',day:localDateKey(now)});assert.match(node('#dialog-inner').innerHTML,/Restart helped/);await submit({'review-goal':'Updated reflection'});assert.match(node('#main').innerHTML,/Updated reflection/);
 
  }finally{
   hook.deregister();Date.now=oldNow;globalThis.FormData=oldFormData;globalThis.window=oldWindow;globalThis.document=oldDoc;globalThis.setInterval=oldInterval;
