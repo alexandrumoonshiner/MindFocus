@@ -1,14 +1,14 @@
-# Mind Focus v1.2 — Achievement Lifecycle
+# Mind Focus v1.3 — Timer Sound
 
-Actualizare incrementală a PWA v1.1. Datele locale și configurarea Sync sunt păstrate.
+1. Sincronizează datele v1.2 și păstrează o copie criptată.
+2. Publică fișierele din arhivă la rădăcina repository-ului de cod MindFocus, inclusiv timer-sound.mjs.
+3. Redeschide online aplicația pe PC și telefon. Verifică … → About → v1.3. Schema datelor este 3. Sync rămâne manual.
 
-## Instalare
+## Timer Sound
 
-1. Sincronizează ambele dispozitive în v1.1 și salvează un backup criptat.
-2. Înlocuiește fișierele din repository-ul de aplicație MindFocus cu cele din arhivă (nu repository-ul de date).
-3. Așteaptă GitHub Pages; redeschide PWA pe ambele dispozitive și verifică … → About → v1.2.
-4. Nu șterge datele site-ului și nu dezinstala PWA. Schema bundle 3 păstrează evenimentele vechi (1 și 2).
-5. Sincronizează numai după actualizarea ambelor dispozitive. Tokenul, passphrase-ul și repo-ul de date rămân neschimbate. Nu reveni la v1.1 după migrare.
+În stânga cronometrului din Control, Plan și History, apasă ceasul barat pentru ON și ceasul cu unde pentru OFF. Preferința pornește pe OFF și se salvează în browser pe fiecare dispozitiv. În cazul în care stocarea locală este blocată, alegerea se aplică sesiunii curente.
+
+Tic-tacul alternează la fiecare secundă pe durata activităților temporizate, cu aplicația vizibilă. Cool-off și Unaccounted sunt silențioase. Expirarea naturală păstrează cele trei bipuri de 880 Hz în ambele stări. Browserul poate cere o interacțiune pentru reluarea audio după redeschidere.
 
 ## Noutăți v1.2
 

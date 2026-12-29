@@ -40,3 +40,12 @@ dialog{background:#1c282e;border:1px solid #4b6065;color:var(--text);border-radi
 @media(max-width:350px){.mark{display:none}.brand-name{font-size:16px}.action{padding:9px 7px;gap:5px}.action-name{font-size:16px}.action-symbol{width:24px;height:24px}.nav-button{font-size:11px}}
 
 .horizon-icon{width:20px;height:20px;vertical-align:middle;margin-right:7px;flex-shrink:0}.daily-progress{margin:8px 0}.form .list-item{margin-bottom:10px}
+
+/* Timer Sound shares the resident header across all three views. */
+.timer-tools{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.timer-sound{--button-bg:#1d2b30;background:var(--button-bg);border:1px solid #43555b;color:#e0e9e9;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:12px}
+.timer-sound[aria-pressed="true"] .slash,.timer-sound[aria-pressed="false"] .ring{display:none}
+.timer-sound:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+@media(max-width:600px){.resident-timer{min-width:102px}.timer-tools{gap:6px}}
+@media(max-width:385px){.topbar .mark{display:none}.brand-name{font-size:16px}}
+@media(max-width:315px){.brand-name{white-space:normal}}
