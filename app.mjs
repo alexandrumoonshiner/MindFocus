@@ -1,4 +1,4 @@
-import {createTickPlayer} from './timer-sound.mjs?v=1.3.0';
+import {createTickPlayer} from './timer-sound.mjs?v=1.31.0';
 const playTick=createTickPlayer();
 const soundKey='mindfocus.timerSound:'+new URL('.',import.meta.url).pathname;
 let soundEnabled=false;
@@ -9,19 +9,19 @@ function refreshSound(){
  button.title='Timer Sound '+(soundEnabled?'ON':'OFF')+' · Final alarm always enabled';
 }
 function updateSound(s){
- playTick(audioContext,s?.type==='Active'?s.session:null,Date.now(),soundEnabled&&document.visibilityState==='visible');
+ playTick(audioContext,s,Date.now(),soundEnabled);
 }
-import {achievementDay,MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical,CHECK_STATUSES,pendingChecks,residentTimer,createExpiryMonitor,reflectionTarget,reflectionsForRow,projectReflections} from './core.mjs?v=1.3.0';
-import {read,append,appendMany,metadata,mergeLocal,resetData,channel} from './storage.mjs?v=1.3.0';
-import {encrypt,decrypt,decodeBundle} from './crypto.mjs?v=1.3.0';
-import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs?v=1.3.0';
+import {achievementDay,MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical,CHECK_STATUSES,pendingChecks,residentTimer,reflectionTarget,reflectionsForRow,projectReflections} from './core.mjs?v=1.31.0';
+import {read,append,appendMany,metadata,mergeLocal,resetData,channel} from './storage.mjs?v=1.31.0';
+import {encrypt,decrypt,decodeBundle} from './crypto.mjs?v=1.31.0';
+import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs?v=1.31.0';
 
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dialog'), di=$('#dialog-inner');
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attr=escape;
 let state,view='Control',historyMode='day',historyDay=localDateKey(),overnight=false,historyDetails=[],credentials=null,syncing=false,dialogHandler=null,dialogClose=null,saveBusy=false,toastTimer,observedKey='',lastTick=Date.now(),observedActive=null,localDate=localDateKey(),audioContext=null,lastPlanContext='',lastSyncMessage='',lastSyncError='',locallyDeferred=new Set(),promptIds=[];
 let followupDismissed=new Set(),pinnedDetail=null;
-const expiryMonitor=createExpiryMonitor();
+
 const evs=()=>state.bundle.events, plan=()=>projectPlan(evs(),Date.now());
 const getState=()=>currentState(evs(),Date.now());
 const context=()=>suggestContext(Date.now(),plan().settings);
@@ -35,26 +35,19 @@ function errorMessage(e){return e?.message||'Something went wrong. Your local da
 function establishAudio(){
  try{
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-  if(!audioContext)audioContext=new AC();
+  if(!audioContext){
+   audioContext=new AC();
+   audioContext.onstatechange=()=>{if(state)updateSound(audioContext.state==='running'?getState():null);};
+  }
   // Unlock from a real gesture, including keyboards and installed iPhone PWAs.
   if(audioContext.state!=='running')audioContext.resume().catch(()=>{});
+  if(state&&audioContext.state==='running')updateSound(getState());
   if(!audioContext._primed){
    const osc=audioContext.createOscillator(),gain=audioContext.createGain();gain.gain.value=0;
    osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+.015);audioContext._primed=true;
   }
  }catch{}
 }
-async function beep(){
- try{
-  if(!audioContext||document.visibilityState!=='visible')return;
-  const started=Date.now();if(audioContext.state!=='running')await audioContext.resume();
-  if(audioContext.state!=='running'||document.visibilityState!=='visible'||Date.now()-started>1500)return;
-  for(const [offset,length] of [[0,.2],[.35,.2],[.7,.7]]){
-   const t=audioContext.currentTime+offset,osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type='sine';osc.frequency.setValueAtTime(880,t);gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.22,t+.015);gain.gain.exponentialRampToValueAtTime(.0001,t+length-.01);osc.connect(gain);gain.connect(audioContext.destination);osc.start(t);osc.stop(t+length);
-  }
- }catch{}
-}
-function observeExpiry(s,allow=true){updateSound(s);if(expiryMonitor(s,Date.now(),allow&&document.visibilityState==='visible'))beep();}
 function observe(s=getState()){observedKey=stateKey(s);observedActive=s.type==='Active'?s.session.sessionId:null;lastPlanContext=context();}
 const stateKey=s=>s.type+'|'+(s.session?.sessionId||'')+'|'+(s.session?.status||'');
 function badge(){return '<span class="context-pill">'+escape(context())+'</span>';}
@@ -69,7 +62,7 @@ function renderHeader(s=getState()){
 }
 function render(){
  if(!state)return;
- const s=getState();observeExpiry(s);renderHeader(s);
+ const s=getState();updateSound(s);renderHeader(s);
  if(view==='Control')renderControl(s);else if(view==='Plan')renderPlan(s);else renderHistory();
  observe(s);updateClock(s);
 }
@@ -381,7 +374,7 @@ function openBlockEditor(index,refId=null,newNote=false){
 }
 function openMenu(){
  const result=lastSyncMessage||state.lastSyncResult||'',error=lastSyncError||state.lastSyncError||'';
- showDialog('Mind Focus','<p class="small muted">'+escape(state.lastSync?'Last sync '+contextTime(state.lastSync):'Not yet synchronized')+'</p>'+(result?'<p class="small muted">Last result: '+escape(result)+'</p>':'')+(error?'<p class="warning">'+escape(error)+'</p>':'')+'<div class="dialog-list"><button data-action="sync" '+(syncing?'disabled':'')+'>'+(syncing?'Syncing…':'Sync')+' <span class="muted">↻</span></button><button data-action="settings">Settings <span class="muted">›</span></button><button data-action="sync-settings">Sync configuration <span class="muted">›</span></button><button data-action="backup-export">Encrypted backup <span class="muted">›</span></button><button data-action="backup-restore">Restore backup <span class="muted">›</span></button>'+(credentials?'<button data-action="lock">Lock sync credentials</button>':'')+'<button data-action="about">About <span class="muted">v1.3</span></button></div>');
+ showDialog('Mind Focus','<p class="small muted">'+escape(state.lastSync?'Last sync '+contextTime(state.lastSync):'Not yet synchronized')+'</p>'+(result?'<p class="small muted">Last result: '+escape(result)+'</p>':'')+(error?'<p class="warning">'+escape(error)+'</p>':'')+'<div class="dialog-list"><button data-action="sync" '+(syncing?'disabled':'')+'>'+(syncing?'Syncing…':'Sync')+' <span class="muted">↻</span></button><button data-action="settings">Settings <span class="muted">›</span></button><button data-action="sync-settings">Sync configuration <span class="muted">›</span></button><button data-action="backup-export">Encrypted backup <span class="muted">›</span></button><button data-action="backup-restore">Restore backup <span class="muted">›</span></button>'+(credentials?'<button data-action="lock">Lock sync credentials</button>':'')+'<button data-action="about">About <span class="muted">v1.31</span></button></div>');
 }
 function openSettings(){
  const s=plan().settings, tf=(k,l)=>field(l,'<input type="time" required name="'+k+'" value="'+timeInput(s[k])+'">');
@@ -444,7 +437,7 @@ function backupRestore(){
   state=await mergeLocal(bundle);closeDialog(false);render();toast('Backup merged.');
  });
 }
-function about(){showDialog('About Mind Focus','<p>Mind Focus v1.3 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
+function about(){showDialog('About Mind Focus','<p>Mind Focus v1.31 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
 async function dispatch(el){
  const action=el.dataset.action;if(!action)return;
  if(syncing&&['sync-settings','forget-credentials','lock','reset-local'].includes(action)){toast('Wait for Sync to finish before changing credentials or resetting data.',true);return;}
@@ -528,11 +521,10 @@ function maybeSessionPrompt(s=getState()){
  if(document.visibilityState!=='visible'||dlg.open||saveBusy||syncing)return;
  const pend=currentPending(s);if(pend.length)openSessionCheck(pend[0],pend);
 }
-function tick(suppressAudio=false){
+function tick(){
  if(!state)return;
  const n=Date.now(),s=getState(),key=stateKey(s),day=localDateKey(n),ctx=suggestContext(n,plan().settings);
- if(suppressAudio)expiryMonitor(s,n,false);
- else observeExpiry(s);
+ updateSound(s);
  const finishedIntention=observedActive&&s.projection.sessions.some(x=>x.sessionId===observedActive&&x.type==='Intention'&&x.natural);
  if(finishedIntention&&view==='Plan')setView('Control');
  else if(key!==observedKey||day!==localDate||ctx!==lastPlanContext){render();}
@@ -540,10 +532,14 @@ function tick(suppressAudio=false){
  lastTick=n;localDate=day;observe(s);maybeSessionPrompt(s);
 }
 channel?.addEventListener('message',async()=>{if(!state)return;try{state=await read();render();}catch(e){toast(errorMessage(e),true);}});
-document.addEventListener('visibilitychange',()=>{if(!state)return;if(document.visibilityState!=='visible'){updateSound(null);expiryMonitor(getState(),Date.now(),false);return;}read().then(v=>{state=v;tick(true);render();}).catch(e=>toast(errorMessage(e),true));});
+document.addEventListener('visibilitychange',()=>{
+ if(!state)return;
+ if(document.visibilityState!=='visible'){updateSound(getState());return;}
+ read().then(v=>{state=v;tick();render();}).catch(e=>toast(errorMessage(e),true));
+});
 window.addEventListener('pagehide',()=>updateSound(null));
 window.addEventListener('storage',e=>{if(e.key===soundKey){soundEnabled=e.newValue==='on';refreshSound();if(state)updateSound(getState());}});
-window.addEventListener('pageshow',()=>{if(state)read().then(v=>{state=v;tick(true);render();}).catch(()=>{});});
+window.addEventListener('pageshow',()=>{if(state)read().then(v=>{state=v;tick();render();}).catch(()=>{});});
 (async()=>{
  try{
   if(!window.isSecureContext||!crypto.subtle||!window.indexedDB)throw new Error('Open Mind Focus from HTTPS (GitHub Pages) or localhost. Direct file opening is not supported.');

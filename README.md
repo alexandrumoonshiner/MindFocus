@@ -1,14 +1,18 @@
-# Mind Focus v1.3 — Timer Sound
+# Mind Focus v1.31 — Background Timer Sound
 
-1. Sincronizează datele v1.2 și păstrează o copie criptată.
-2. Publică fișierele din arhivă la rădăcina repository-ului de cod MindFocus, inclusiv timer-sound.mjs.
-3. Redeschide online aplicația pe PC și telefon. Verifică … → About → v1.3. Schema datelor este 3. Sync rămâne manual.
+## Actualizare de la v1.3
 
-## Timer Sound
+1. Dezarhivează și publică întregul conținut în repository-ul aplicației MindFocus, inclusiv timer-sound.mjs și sw.js. Păstrează adresa de publicare existentă și datele locale ale browserului.
+2. După publicare, redeschide online aplicația și verifică … → About → Mind Focus v1.31. Dacă apare încă v1.3, închide toate ferestrele MindFocus și redeschide aplicația.
+3. Activarea prin butonul ceas se memorează pe dispozitiv. Schema datelor este 3. Sync este manual.
 
-În stânga cronometrului din Control, Plan și History, apasă ceasul barat pentru ON și ceasul cu unde pentru OFF. Preferința pornește pe OFF și se salvează în browser pe fiecare dispozitiv. În cazul în care stocarea locală este blocată, alegerea se aplică sesiunii curente.
+## Verificare pe PC
 
-Tic-tacul alternează la fiecare secundă pe durata activităților temporizate, cu aplicația vizibilă. Cool-off și Unaccounted sunt silențioase. Expirarea naturală păstrează cele trei bipuri de 880 Hz în ambele stări. Browserul poate cere o interacțiune pentru reluarea audio după redeschidere.
+În Control, activează ceasul cu unde și pornește Between → Custom → 1 minut. Treci în alt tab sau minimizează fereastra și lucrează în alt program. Pe durata sesiunii ar trebui să auzi tic-tacul, apoi bip–bip–biiip la final. La revenire, verifică Session Check. Încearcă și o oprire manuală înainte de expirare. Aceasta oprește bucla și anulează alarma programată.
+
+Cu sunetul OFF, la expirarea naturală se păstrează cele trei bipuri. Cool-off și Unaccounted sunt silențioase. Bucla audio este programată până la ora de final a sesiunii active, inclusiv când interfața se actualizează rar. Timpul sesiunii rămâne calculat din orele înregistrate.
+
+Ține pagina deschisă, PC-ul treaz și sunetul permis în browser. Suspendarea de către sistem sau browser, blocarea telefonului și închiderea aplicației pot întrerupe redarea. La redeschidere, interacționează cu pagina pentru deblocarea audio dacă browserul o cere. Folosește o singură instanță cu sunet activ pentru a evita redarea simultană în mai multe ferestre.
 
 ## Noutăți v1.2
 
