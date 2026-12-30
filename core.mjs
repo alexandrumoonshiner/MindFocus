@@ -371,6 +371,9 @@ export function parkList(events,now=Date.now()){
   if(e.kind==='ParkReviewed'){
    const p=items.get(e.parkId);if(!p)continue;
    p.note=e.note;p.context=e.context;
+   if(p.status==='Transferred'&&p.linkType==='Achievement'&&e.result==='Resolved directly'&&!p.closed){
+    p.closed=e.timestamp;p.status='Closed';p.resolution=e.result;
+   }
    if(p.status!=='Open'||e.result==='Open')continue;
    if(e.result==='Transferred'){
     p.status='Transferred';p.linkType=e.linkType;p.linkId=e.linkId;p.transferred=e.timestamp;
@@ -389,7 +392,7 @@ export function parkList(events,now=Date.now()){
    const isRec=p.linkType==='Recurrence';
    const done=isRec?switches.find(s=>s.recurrenceId===p.linkId&&s.start>=p.transferred)?.end:
     completions.get(p.linkId)?.find(x=>x.timestamp>=p.transferred)?.timestamp;
-   if(done!=null){p.closed=done;p.status='Closed';p.resolution='Action completed';}
+   if(done!=null&&(p.closed==null||done<=p.closed)){p.closed=done;p.status='Closed';p.resolution='Action completed';}
   }
  }
  return [...items.values()];

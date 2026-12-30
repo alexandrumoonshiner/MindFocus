@@ -1,4 +1,4 @@
-import {createTickPlayer} from './timer-sound.mjs?v=2.0.0';
+import {createTickPlayer} from './timer-sound.mjs?v=2.0.1';
 const playTick=createTickPlayer();
 const soundKey='mindfocus.timerSound:'+new URL('.',import.meta.url).pathname;
 let volume=1;
@@ -13,10 +13,10 @@ function refreshSound(){
 function updateSound(s){
  playTick(audioContext,s,Date.now(),soundEnabled,volume);
 }
-import {dayNote,clock,parkList,anchorFor,fastList,achievementDay,MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical,CHECK_STATUSES,pendingChecks,residentTimer,reflectionTarget,reflectionsForRow,projectReflections} from './core.mjs?v=2.0.0';
-import {read,append,appendMany,metadata,mergeLocal,resetData,channel} from './storage.mjs?v=2.0.0';
-import {encrypt,decrypt,decodeBundle} from './crypto.mjs?v=2.0.0';
-import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs?v=2.0.0';
+import {dayNote,clock,parkList,anchorFor,fastList,achievementDay,MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical,CHECK_STATUSES,pendingChecks,residentTimer,reflectionTarget,reflectionsForRow,projectReflections} from './core.mjs?v=2.0.1';
+import {read,append,appendMany,metadata,mergeLocal,resetData,channel} from './storage.mjs?v=2.0.1';
+import {encrypt,decrypt,decodeBundle} from './crypto.mjs?v=2.0.1';
+import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs?v=2.0.1';
 
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dialog'), di=$('#dialog-inner');
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -392,13 +392,9 @@ const select2=(name,values,current)=>'<select name="'+name+'">'+values.map(v=>'<
 function renderAnchor(s){
  const a=liveAnchor=anchorFor(evs(),localDateKey(),Date.now(),s.projection.sessions);
  const root=$('#anchor-strip');
- root.innerHTML=a?'<button data-view="Control" class="anchor-mini" title="Open Control"><span>'+escape(a.goal.description)+' · '+a.goal.progress+'%</span><b id="anchor-elapsed"></b><i class="progress-track"><i id="mini-fill" class="progress-fill"></i></i><i class="progress-track"><i class="progress-fill" style="width:'+a.goal.progress+'%"></i></i></button>':'';
+ root.innerHTML=a?'<button data-action="anchor" class="anchor-mini" title="Edit anchor"><span>'+escape(a.goal.description)+' · '+a.goal.progress+'%</span><b id="anchor-elapsed"></b><i class="progress-track"><i id="mini-fill" class="progress-fill"></i></i><i class="progress-track"><i class="progress-fill" style="width:'+a.goal.progress+'%"></i></i></button>':
+  (view==='Control'?button2('anchor','Choose anchor','','ghost'):'');
  if(view==='Plan')main.innerHTML='<div class="daily-set"><strong>Today’s anchor</strong>'+button2('anchor',a?'Edit anchor':'Choose anchor')+'</div>'+main.innerHTML;
- if(view==='Control'){
-  main.innerHTML='<section class="card anchor-card"><div class="pair"><span class="eyebrow">Today’s anchor</span>'+button2('anchor',a?'Edit':'Choose anchor')+'</div>'+
-  (a?'<h2>'+escape(a.goal.description)+'</h2><div id="anchor-label" class="small"></div><div class="progress-track"><div id="anchor-fill" class="progress-fill"></div></div><p class="small">Project progress · '+a.goal.progress+'%</p><div class="progress-track"><div class="progress-fill" style="width:'+a.goal.progress+'%"></div></div>'+
-  (a.goal.progress<100&&s.type!=='Active'?button2('reconnect','Reconnect · 5 min','','primary'):''):'')+'</section>'+main.innerHTML;
- }
  refreshAnchor(s);
 }
 function refreshAnchor(s){
@@ -410,12 +406,13 @@ function refreshAnchor(s){
  a.elapsed=total;a.percent=Math.floor(100*total/(a.minutes*MIN));
  const time=timerText(a.elapsed,false)+' / '+a.minutes+' min';
  $('#anchor-elapsed').textContent=time;
- if($('#anchor-label'))$('#anchor-label').textContent='Time today · '+time+' · '+a.percent+'%';
- for(const id of ['#mini-fill','#anchor-fill'])if($(id))$(id).style.width=Math.min(100,a.percent)+'%';
+ $('#mini-fill').style.width=Math.min(100,a.percent)+'%';
 }
 function editAnchor(){
  const day=localDateKey(),a=anchorFor(evs(),day),goals=plan().achievements.filter(x=>x.progress<100||x.id===a?.goal.id);
- showDialog('Today’s anchor · '+day,formMarkup(field('Achievement','<select name="goalId"><option value="">No anchor</option>'+goals.map(x=>'<option value="'+attr(x.id)+'" '+(x.id===a?.goal.id?'selected':'')+'>'+escape(x.description)+' · '+x.context+'</option>').join('')+'</select>')+field('Daily time commitment (minutes)','<input type="number" name="minutes" min="1" max="1440" required value="'+(a?.minutes||60)+'">','Actual Start and Focus time for this achievement today.')),async fd=>{
+ const reconnect=a&&a.goal.progress<100&&getState().type!=='Active'
+  ?button2('reconnect','Reconnect · 5 min','','secondary'):'';
+ showDialog('Today’s anchor · '+day,formMarkup(field('Achievement','<select name="goalId"><option value="">No anchor</option>'+goals.map(x=>'<option value="'+attr(x.id)+'" '+(x.id===a?.goal.id?'selected':'')+'>'+escape(x.description)+' · '+x.context+'</option>').join('')+'</select>')+field('Daily time commitment (minutes)','<input type="number" name="minutes" min="1" max="1440" required value="'+(a?.minutes||60)+'">','Actual Start and Focus time for this achievement today.'),'Save',reconnect),async fd=>{
   if(day!==localDateKey())throw new Error('The day changed. Reopen Anchor.');
   const goalId=fd.get('goalId')||null;
   if(goalId&&!goals.some(x=>x.id===goalId))throw new Error('Choose a listed achievement.');
@@ -491,16 +488,29 @@ function parkHistory(from,to){
 function editPark(id,draft=null){
  const p=parkList(evs()).find(x=>x.parkId===id);if(!p)return;
  const linked=p.linkId&&plan().achievements.concat(plan().recurrences).find(a=>a.id===p.linkId);
+ const goals=plan().achievements.filter(x=>x.progress<100);
  const available=plan().recurrences.filter(x=>x.active);
+ const group=(title,items)=>items.length?'<optgroup label="'+title+'">'+items.map(item=>
+  '<option value="'+attr(title+':'+item.id)+'">'+escape(item.description||item.label)+' · '+escape(item.context)+'</option>'
+ ).join('')+'</optgroup>':'';
+ const picker=goals.length||available.length?field('Or link an existing item',
+  '<select name="existing"><option value="">Select achievement or recurrence</option>'+
+  group('Achievement',goals)+group('Recurrence',available)+'</select>')+
+  '<button class="ghost" type="submit" name="result" value="Link">Link to Plan</button>':'';
+
  const info='<p class="small muted">'+localDateKey(p.timestamp)+' · '+parkTime(p)+'</p><p>'+escape(p.labelSnapshot)+' · '+p.polarity+'</p><p class="park-text">'+escape(p.text)+'</p><p>'+p.status+(p.resolution?' · '+p.resolution:'')+(p.closed?' · '+contextTime(p.closed):'')+'</p>';
  const choices=p.status==='Open'?'<div class="park-pair"><button class="secondary" type="submit" name="result" value="Noise">Noise</button><button class="secondary" type="submit" name="result" value="Resolved directly">Resolved directly</button></div><button class="secondary" type="submit" name="result" value="Plan">Add to Plan</button>'+
- (available.length?field('Or link an existing recurrence','<select name="existing"><option value="">Select activity</option>'+available.map(r=>'<option value="'+attr(r.id)+'">'+escape(r.label)+'</option>').join('')+'</select>')+'<button class="ghost" type="submit" name="result" value="Link">Link recurrence</button>':''):linked?button2('link-plan','Open in Plan · '+(linked.description||linked.label),linked.id):'';
- showDialog('Mind Park',info+formMarkup(field('Context',select2('context',['',...CONTEXTS],draft?.context??p.context))+field('Remark (optional)',textarea('note',draft?.note??p.note,'maxlength="20000"')), 'Save',choices),async fd=>{
+ picker:p.status==='Transferred'&&p.linkType==='Achievement'?'<button type="submit" name="result" value="Resolved directly" class="secondary">Resolved directly</button>':'';
+ const linkButton=linked?button2('link-plan','Open in Plan · '+(linked.description||linked.label),linked.id):'';
+ showDialog('Mind Park',info+formMarkup(field('Context',select2('context',['',...CONTEXTS],draft?.context??p.context))+field('Remark (optional)',textarea('note',draft?.note??p.note,'maxlength="20000"')), 'Save',choices+linkButton),async fd=>{
   const result=fd.get('result')||'Open',fields={parkId:id,context:String(fd.get('context')||''),note:String(fd.get('note')||'').trim(),result};
   if(result==='Plan')return chooseEntity({title:p.text,context:fields.context,id:'park-'+id,park:fields,back:()=>editPark(id,fields)});
   if(result==='Link'){
-   const rec=available.find(r=>r.id===fd.get('existing'));if(!rec)throw new Error('Select an activity.');
-   Object.assign(fields,{result:'Transferred',linkId:rec.id,linkType:'Recurrence',context:fields.context||rec.context});
+   const key=fd.get('existing');
+   const goal=goals.find(x=>'Achievement:'+x.id===key);
+   const item=goal||available.find(x=>'Recurrence:'+x.id===key);
+   if(!item)throw new Error('Select an achievement or recurrence.');
+   Object.assign(fields,{result:'Transferred',linkId:item.id,linkType:goal?'Achievement':'Recurrence',context:fields.context||item.context});
   }
   await commit('ParkReviewed',fields);closeDialog(false);
  });
@@ -589,13 +599,13 @@ function backupRestore(){
   state=await mergeLocal(bundle);closeDialog(false);render();toast('Backup merged.');
  });
 }
-function about(){showDialog('About Mind Focus','<p>Mind Focus v2.0 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
+function about(){showDialog('About Mind Focus','<p>Mind Focus v2.0.1 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
 async function dispatch(el){
  const action=el.dataset.action;if(!action)return;
  if(syncing&&['sync-settings','forget-credentials','lock','reset-local'].includes(action)){toast('Wait for Sync to finish before changing credentials or resetting data.',true);return;}
  switch(action){
   case 'anchor':return editAnchor();
-  case 'reconnect':{const a=anchorFor(evs(),localDateKey());if(a&&a.goal.progress<100)return beginSession('Start',{achievementId:a.goal.id});return;}
+  case 'reconnect':{const a=anchorFor(evs(),localDateKey());if(a&&a.goal.progress<100&&getState().type!=='Active'){closeDialog(false);return beginSession('Start',{achievementId:a.goal.id});}return;}
   case 'park':return capturePark();
   case 'filter-park':parkFilter=el.dataset.filter;render();break;
   case 'edit-park':return editPark(el.dataset.id);

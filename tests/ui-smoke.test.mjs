@@ -70,7 +70,9 @@ test('UI module initializes and renders Control, Plan, History and selection dia
   await submit({checkStatus:'On Track',reflection:'Rested'});
   now+=2000;await click({view:'Plan'});assert.doesNotMatch(node('#main').innerHTML,/Shutdown/);
   await click({action:'anchor'});await submit({goalId:'goal',minutes:100});
-  await click({view:'Control'});assert.match(node('#main').innerHTML,/Reconnect/);
+  await click({view:'Control'});assert.doesNotMatch(node('#main').innerHTML,/anchor-card|Today’s anchor/);
+  assert.match(node('#anchor-strip').innerHTML,/data-action="anchor"/);
+  await click({action:'anchor'});assert.match(node('#dialog-inner').innerHTML,/Reconnect/);
   await click({action:'reconnect'});assert.equal(node('#resident-type').textContent,'START');
   await click({action:'park'});const stamp=now;now+=20000;tick();
   await submit({thought:'Report\n<note>',polarity:'Negative'});
@@ -122,7 +124,22 @@ test('UI module initializes and renders Control, Plan, History and selection dia
   assert.equal(logs.at(-1).result,'Transferred');
   await click({view:'History'});assert.match(node('#main').innerHTML,/Transferred/);
   await click({action:'edit-park',id:lastPark});assert.match(node('#dialog-inner').innerHTML,/Open in Plan/);
-  await click({action:'dialog-close'});await click({action:'edit-ach',id:logs.at(-1).linkId});
+  const budget=logs.at(-1).linkId;
+  await click({action:'dialog-close'});
+  for(const direct of [true,false]){
+   now+=2000;await click({action:'park'});await submit({thought:'Budget detail',polarity:'Negative'});
+   const id=logs.at(-1).parkId;
+   await click({action:'edit-park',id});assert.match(node('#dialog-inner').innerHTML,/Achievement:.*Check budget/);
+   await submit({result:'Link',existing:'Achievement:'+budget,note:'detail'});
+   assert.equal(logs.at(-1).linkId,budget);
+   assert.equal(logs.at(-1).linkType,'Achievement');
+   if(direct){
+    await click({action:'edit-park',id});await submit({result:'Resolved directly',note:'done'});
+    await click({action:'edit-park',id});assert.match(node('#dialog-inner').innerHTML,/Resolved directly.*Open in Plan/s);
+    await click({action:'dialog-close'});
+   }
+  }
+  await click({action:'edit-ach',id:budget});
   now+=2000;await submit({description:'Check budget',context:'Professional',progress:'100',horizon:'Single Day'});
   assert.match(node('#main').innerHTML,/Action completed/);
   for(const record of logs)assert(validEvent(record),'Invalid stored event '+record.kind);

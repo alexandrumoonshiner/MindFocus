@@ -59,13 +59,11 @@ dialog{background:#1c282e;border:1px solid #4b6065;color:var(--text);border-radi
 .anchor-mini,.park-button,.fast{width:100%;margin-top:8px;color:var(--accent);background:#1b302a;border:1px solid #446453}
 .anchor-mini{margin:0;padding:9px 13px;font-size:13px;flex-wrap:wrap;row-gap:6px}
 .anchor-mini span{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.anchor-mini .progress-track,.anchor-card .progress-track{display:block;max-width:none;flex:0 0 100%;height:6px;margin:0}
+.anchor-mini .progress-track{display:block;max-width:none;flex:0 0 100%;height:6px;margin:0}
 .anchor-mini .progress-fill{display:block}
-.anchor-card .progress-track{margin:8px 0 12px}
-.anchor-card h2,.pair span,.park-row,.park-text,#dialog-title{overflow-wrap:anywhere}
-.anchor-card h2{margin-bottom:10px}
-.anchor-card,.daily-set{margin:0 auto 15px;max-width:680px}
-.anchor-card .primary,.park-pair button{flex:1;width:100%}
+.pair span,.park-row,.park-text,#dialog-title{overflow-wrap:anywhere}
+.daily-set{margin:0 auto 15px;max-width:680px}
+.park-pair button{flex:1;width:100%}
 .park-button{min-height:50px;margin-top:12px}
 .interrupt{position:absolute;top:3%;height:55%;width:11px;min-height:0;transform:translateX(-50%);border:0;border-radius:0;padding:0;z-index:3;background:linear-gradient(to right,transparent 4px,#ff6868 4px 7px,transparent 7px)}
 .park-filters{flex-wrap:wrap;justify-content:flex-start;gap:4px;margin:10px 0}
@@ -82,7 +80,7 @@ button.edit-btn[data-action="goal-note"]{margin:7px 0}
 @media(max-width:370px){#volume{width:48px}.brand-name{font-size:14px;white-space:normal}.brand{flex:1}.timer-tools .resident-timer{min-width:88px}}
 .park-button{display:block;max-width:650px;margin:12px auto 0}
 .park-row small{color:var(--muted)}
-.anchor-card .progress-fill,.anchor-mini .progress-fill{background:var(--accent)}
+.anchor-mini .progress-fill{background:var(--accent)}
 .anchor-mini b{font-size:12px;font-weight:600;white-space:nowrap}
 .daily-set{margin-bottom:14px}
 .park-pair{flex-wrap:wrap}.park-pair button{min-width:108px}

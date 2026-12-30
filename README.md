@@ -1,12 +1,14 @@
-# Mind Focus 2.0
+# Mind Focus 2.0.1
+
+În Control, apasă pe ribbonul Anchor pentru editare sau Reconnect 5 minute când proiectul este deschis și timerul este inactiv. În History → Mind Park → Link to Plan poți asocia un gând unui Achievement deschis sau unei Recurrence active. Resolved directly închide punctual gândul preluat într-un Achievement și păstrează legătura. Actualizarea de la 2.0 folosește aceeași schemă de date.
 
 ## Publicare pe GitHub Pages
 
-1. În v1.31, fă Sync pe PC → telefon → PC. Din … → Encrypted backup păstrează o copie criptată, mai ales dacă ai modificări locale pe fiecare dispozitiv.
+1. În versiunea curentă, fă Sync pe PC → telefon → PC. Din … → Encrypted backup păstrează o copie criptată, mai ales dacă ai modificări locale pe fiecare dispozitiv.
 2. Extrage arhiva. Încarcă fișierele și directoarele în rădăcina repository-ului de cod MindFocus. Păstrează același URL, director de publicare și profil de browser. Pachetul funcționează direct pe GitHub Pages.
-3. După publicare închide toate instanțele vechi. Redeschide aplicația online și verifică … → About → Mind Focus v2.0 pe fiecare dispozitiv. Pentru o versiune veche încă afișată, închide toate taburile, reîncarcă online și verifică publicarea.
+3. După publicare închide toate instanțele vechi. Redeschide aplicația online și verifică … → About → Mind Focus v2.0.1 pe fiecare dispozitiv. Pentru o versiune veche încă afișată, închide toate taburile, reîncarcă online și verifică publicarea.
 4. Verifică Plan și History pe ambele dispozitive. Păstrează datele site-ului și instalarea PWA. Migrarea promovează automat jurnalul la schema 4. Evenimentele și identificatorii din schemele 1, 2 și 3 se păstrează. Vault-ul, parola și repository-ul privat de date rămân cele existente.
-5. După ce ambele dispozitive arată v2.0, fă Sync manual PC → telefon → PC. Odată sincronizată schema 4, versiunile mai vechi vor refuza citirea noului jurnal. La o eroare păstrează copiile locale și backup-ul. Evită resetarea și revenirea la codul anterior peste datele migrate.
+5. După ce ambele dispozitive arată v2.0.1, fă Sync manual PC → telefon → PC. Odată sincronizată schema 4, versiunile anterioare v2.0 vor refuza citirea noului jurnal. La o eroare păstrează copiile locale și backup-ul. Evită resetarea și revenirea la codul anterior peste datele migrate.
 
 ## Cum folosești actualizarea
 
