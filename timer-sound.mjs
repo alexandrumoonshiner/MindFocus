@@ -1,10 +1,11 @@
 // Use the audio clock for the whole session. A hidden tab can have long gaps
 // between JS callbacks, so the UI only reconciles the schedule on changes.
-function mechanicalPair(ctx){
- const rate=ctx.sampleRate;
- const buffer=ctx.createBuffer(1,2*rate,rate);
+function mechanicalPair(ctx,focus=false){
+ const rate=focus?Math.min(ctx.sampleRate,12000):ctx.sampleRate;
+ const buffer=ctx.createBuffer(1,(focus?300:2)*rate,rate);
  const data=buffer.getChannelData(0);
- for(const [second,frequency] of [[0,1550],[1,1170]]){
+ for(let second=0;second<(focus?300:2);second++){
+  const frequency=focus&&second===299?790:second%2===0?1550:1170;
   for(let i=0;i<Math.ceil(rate*.058);i++){
    const t=i/rate,phase=2*Math.PI*frequency*t;
    const hit=Math.sin(phase)+.42*Math.sin(phase*2.37)+.23*Math.sin(phase*3.1);
@@ -38,14 +39,14 @@ function stop(node){
  try{node.disconnect();}catch{}
 }
 export function createTickPlayer(){
- let schedule=null,buffer=null,context=null;
+ let schedule=null,buffer=null,context=null,focusBuffer=null;
  function cancel(){
   if(!schedule)return;
   stop(schedule.loop);
   schedule.tones.forEach(stop);
   schedule=null;
  }
- function update(ctx,state,now,enabled){
+ function update(ctx,state,now,enabled,volume=1){
   if(ctx?.state!=='running'){cancel();return;}
   const session=state?.type==='Active'?state.session:null;
   if(schedule){
@@ -58,7 +59,7 @@ export function createTickPlayer(){
    }else if(!same||context!==ctx||Math.abs(drift)>=500)cancel();
   }
   if(!session||now>=session.plannedEnd)return;
-  if(context!==ctx){context=ctx;buffer=null;}
+  if(context!==ctx){context=ctx;buffer=null;focusBuffer=null;}
   const audioNow=ctx.currentTime;
   if(!schedule){
    const deadline=audioNow+(session.plannedEnd-now)/1000;
@@ -68,21 +69,22 @@ export function createTickPlayer(){
   if(!enabled){
    stop(schedule.loop);schedule.loop=null;return;
   }
-  if(schedule.loop)return;
+  if(schedule.loop){schedule.level.gain.value=volume;return;}
   // Skip missed seconds. The first click is at start + 1s, the last at end - 1s.
   const second=Math.floor((now-session.start)/1000)+1;
   const next=session.start+second*1000;
   if(next>=session.plannedEnd)return;
-  buffer??=mechanicalPair(ctx);
+  const marked=session.type==='Focus'&&session.plannedEnd-session.start>300000;
+  if(marked)focusBuffer??=mechanicalPair(ctx,true);else buffer??=mechanicalPair(ctx);
   const loop=ctx.createBufferSource();
-  loop.buffer=buffer;loop.loop=true;loop.loopStart=0;loop.loopEnd=2;
-  loop.connect(ctx.destination);
-  loop.onended=()=>loop.disconnect();
+  loop.buffer=marked?focusBuffer:buffer;loop.loop=true;loop.loopStart=0;loop.loopEnd=loop.buffer.duration;
+  const level=ctx.createGain();level.gain.value=volume;loop.connect(level);level.connect(ctx.destination);schedule.level=level;
+  loop.onended=()=>{loop.disconnect();level.disconnect();};
   schedule.loop=loop;
-  loop.start(schedule.deadline-(session.plannedEnd-next)/1000,second%2===1?0:1);
+  loop.start(schedule.deadline-(session.plannedEnd-next)/1000,(second-1)%loop.buffer.duration);
   loop.stop(schedule.deadline-.005);
  }
- return function reconcile(ctx,state,now,enabled){
-  try{update(ctx,state,now,enabled);}catch{cancel();}
+ return function reconcile(ctx,state,now,enabled,volume=1){
+  try{update(ctx,state,now,enabled,volume);}catch{cancel();}
  };
 }

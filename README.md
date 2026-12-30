@@ -1,66 +1,24 @@
-# Mind Focus v1.31 — Background Timer Sound
+# Mind Focus 2.0
 
-## Actualizare de la v1.3
+## Publicare pe GitHub Pages
 
-1. Dezarhivează și publică întregul conținut în repository-ul aplicației MindFocus, inclusiv timer-sound.mjs și sw.js. Păstrează adresa de publicare existentă și datele locale ale browserului.
-2. După publicare, redeschide online aplicația și verifică … → About → Mind Focus v1.31. Dacă apare încă v1.3, închide toate ferestrele MindFocus și redeschide aplicația.
-3. Activarea prin butonul ceas se memorează pe dispozitiv. Schema datelor este 3. Sync este manual.
+1. În v1.31, fă Sync pe PC → telefon → PC. Din … → Encrypted backup păstrează o copie criptată, mai ales dacă ai modificări locale pe fiecare dispozitiv.
+2. Extrage arhiva. Încarcă fișierele și directoarele în rădăcina repository-ului de cod MindFocus. Păstrează același URL, director de publicare și profil de browser. Pachetul funcționează direct pe GitHub Pages.
+3. După publicare închide toate instanțele vechi. Redeschide aplicația online și verifică … → About → Mind Focus v2.0 pe fiecare dispozitiv. Pentru o versiune veche încă afișată, închide toate taburile, reîncarcă online și verifică publicarea.
+4. Verifică Plan și History pe ambele dispozitive. Păstrează datele site-ului și instalarea PWA. Migrarea promovează automat jurnalul la schema 4. Evenimentele și identificatorii din schemele 1, 2 și 3 se păstrează. Vault-ul, parola și repository-ul privat de date rămân cele existente.
+5. După ce ambele dispozitive arată v2.0, fă Sync manual PC → telefon → PC. Odată sincronizată schema 4, versiunile mai vechi vor refuza citirea noului jurnal. La o eroare păstrează copiile locale și backup-ul. Evită resetarea și revenirea la codul anterior peste datele migrate.
 
-## Verificare pe PC
+## Cum folosești actualizarea
 
-În Control, activează ceasul cu unde și pornește Between → Custom → 1 minut. Treci în alt tab sau minimizează fereastra și lucrează în alt program. Pe durata sesiunii ar trebui să auzi tic-tacul, apoi bip–bip–biiip la final. La revenire, verifică Session Check. Încearcă și o oprire manuală înainte de expirare. Aceasta oprește bucla și anulează alarma programată.
+- **Anchor.** Control sau Plan → Choose anchor. Alege proiectul și numărul de minute pentru data curentă. Poți elimina alegerea prin No anchor. Barele măsoară Start + Focus înregistrate azi pentru proiect și progresul declarat în Plan. O schimbare a ancorei ia în calcul și sesiunile deja lucrate azi la proiectul ales. Reconnect pornește Start 5 minute. Ancora se vede și în Plan și History. La miezul nopții începe o zi nouă, fără întreruperea sesiunii.
+- **Fast Entry.** Din Start, Focus sau Switch alege + Fast Entry. Scrie doar titlul și alege durata când este cazul. În Plan → Fast Entry → Edit, alege Achievement sau Recurrence și completează formularul. Activitatea rămâne asociată prin ID. Cronologia păstrează titlul inițial și modul folosit.
+- **Mind Park.** În Control, pe durata oricărei activități temporizate, apasă Mind Park. Ora se fixează la deschidere. Scrie textul și confirmă cu − Negative sau + Positive. Cancel abandonează captura. Enter trece la rând nou în câmpurile narative.
+- **History.** Selectează Day sau Week. Linia roșie deschide gândul. Dacă mai multe linii se suprapun, găsești fiecare intrare în lista Mind Park. Filtrează după Open, Closed sau Transferred. Browse all dates extinde lista la întregul jurnal. Numărătoarea perioadei urmărește data capturii. Numărul gândurilor închise ca zgomot în perioada selectată folosește data închiderii.
+- **Revizuire.** Save păstrează starea și memorează contextul și remarca. Noise și Resolved directly sunt opțiuni distincte de închidere. Orice închidere directă fără o rezolvare specificată se face prin Noise. Remarca este opțională. Add to Plan deschide formularul complet. Prima atingere a 100% închide gândul asociat unui Achievement. Pentru Recurrence contează prima sesiune Switch finalizată natural, începută după transfer. Dacă același gând reapare, înregistrează o captură nouă și leag-o de o recurență activă existentă.
+- **Reflecții.** Ziua se încheie automat. Pentru ieri sau orice zi mai veche deschide History → Day → Edit reflections. Vei găsi trei întrebări, un singur câmp liber și Save. Notele individuale sunt accesibile prin Edit reflection lângă fiecare realizare. Înregistrările vechi Shutdown rămân în istoric. Dacă anterior au existat mai multe reflecții generale într-o zi, editorul le prezintă împreună.
+- **Sunet.** Cursorul de lângă ceas controlează local volumul tic-tacului, inclusiv marcajul mai grav la fiecare cinci minute de Focus. ON/OFF controlează doar tic-tacul. Semnalul final își păstrează volumul independent. Browserul și sistemul pot suspenda sunetul în fundal.
+- **Consultare.** Export Day/Week include și ancora, timpii, reflecția generală și intrările Mind Park, cu starea curentă și rezultatul cunoscut la export. Sunt incluse și gândurile personale, în clar, în fișierul Markdown. Verifică-l înainte de a-l partaja. Sync și backup-ul folosesc în continuare criptarea. Analiza comună cu MindCapture este o etapă separată.
 
-Cu sunetul OFF, la expirarea naturală se păstrează cele trei bipuri. Cool-off și Unaccounted sunt silențioase. Bucla audio este programată până la ora de final a sesiunii active, inclusiv când interfața se actualizează rar. Timpul sesiunii rămâne calculat din orele înregistrate.
-
-Ține pagina deschisă, PC-ul treaz și sunetul permis în browser. Suspendarea de către sistem sau browser, blocarea telefonului și închiderea aplicației pot întrerupe redarea. La redeschidere, interacționează cu pagina pentru deblocarea audio dacă browserul o cere. Folosește o singură instanță cu sunet activ pentru a evita redarea simultană în mai multe ferestre.
-
-## Noutăți v1.2
-
-- Time horizon Single Day / Multi Day în Plan, simbol și text în selectorul Start/Focus. Realizările vechi rămân Not specified până la editare.
-- History Day/Week: Achievement Progress, timp Focus, durată calendaristică, reflecții editabile retrospectiv.
-- Shutdown: reflecții opționale per realizare, grupate după progres. Exportul Markdown include protocolul Daily Review & Next Day Priorities.
-- Start de 5 minute rămâne voluntar; nu există remindere noi.
-- Semnal 880 Hz: 200 ms, pauză 150 ms, 200 ms, pauză 150 ms, 700 ms. Redare unică la expirare naturală în foreground; iOS și volumul fizic necesită verificare.
-
-## Noutăți v1.1
-
-- Resident Timer în header, pe toate paginile: countdown pentru cele șapte sesiuni și Cool-off; cronometru crescător pentru Unaccounted. Atingerea lui revine în Control fără a întrerupe sesiunea.
-- Control: Start / Focus; Switch / Between; Break / Rest; Reset pe tot ultimul rând. Sync se află în meniul inferior „…”. Footer-ul redundant a fost eliminat.
-- **Between**: denumire liberă opțională, durată presetată sau Custom între 1 și 1440 de minute; ATL Conscious, fără relație cu Plan. Exemplu: Gym end to end = 210 min.
-- **Session Check** la încheierea naturală sau anticipată: On Track, Partially On Track, Off Track și Reflection opțională. Later păstrează Unverified, cu editare din History. Timpii continuă autonom (inclusiv Cool-off și Unaccounted); la revenirea în aplicație se afișează verificările restante. Istoricul vechi nu declanșează solicitări automate.
-- **History → Edit** pentru fiecare bloc de timp, inclusiv Unaccounted, Unintended și Cool-off. Confirmările și reflecțiile nu schimbă durata, clasificarea sau progresul. La Sync, notele rămân legate de intervalul original; exportul le include o singură dată pe perioadă.
-- Semnal sonor la expirarea naturală: audio deblocat la gest, monitor independent de pagina curentă; fără semnal pentru Cool-off sau Unaccounted și fără recuperarea alarmelor după suspendare.
-- Diagnostic Sync pe etape: repository, branch, citire, decriptare/validare, upload/conflict și rețea. Common Daily Recurrence rămâne în așteptare; Google Calendar nu face parte din această versiune.
-
-## Instalare prin GitHub Pages
-
-1. Creează un repository de cod, de exemplu `MindFocus`, distinct de repository-ul privat de date.
-2. Dezarhivează pachetul. Încarcă **conținutul arhivei** la rădăcina repository-ului (fișierele `index.html`, `app.mjs`, `styles.css`, `sw.js`, manifestul, modulele, folderul `icons` și fișierul `.nojekyll`). Nu este necesar npm, build sau server Node pentru aplicație. Fișierele de test și documentația pot rămâne în repository.
-3. În Settings → Pages, alege deploy din branch (de exemplu main), directorul /(root). Accesează URL-ul HTTPS oferit de GitHub Pages, nu fișierul local deschis direct.
-4. PC: deschide URL-ul într-un browser modern; poți instala PWA din meniul browserului dacă este disponibil.
-5. iPhone: deschide același URL în Safari → Share → Add to Home Screen; lansează de pe icon.
-
-Nu a fost creat/publicat un repository în contul tău. Pachetul este gata pentru încărcare. Nu pune datele personale, parola sau tokenul în repository-ul de cod.
-
-### Test local fără GitHub
-
-În folderul dezarhivat:
-
-```bash
-python -m http.server 8765
-```
-
-Apoi deschide `http://localhost:8765/` (în același calculator). HTTPS sau localhost sunt necesare pentru service worker și Web Crypto. Browserul poate oferi instalarea în funcție de platformă.
-
-## Fluxul de lucru
-
-- **Control:** Intention la începutul zilei (15 min, în Plan); Start (5 min), Focus (15/25/45/60/90 min sau Custom, implicit 25), Switch (5/10/15/20 min sau Custom, implicit 15), Between (durată selectabilă, denumire liberă opțională), Break (5 min și exercițiu aleatoriu), Rest (15 min cu reflecție ulterioară), Reset (Until now / From now).
-- **Plan:** Desired Achievements (Professional / Personal; text liber și progres manual; 100% în Closed, redeschidere prin editare), Daily Recurrence (listă editabilă pentru Switch), Shutdown (text liber, fără timer). Listele pornesc goale: adaugă propriile realizări și activități; nu există exemple fictive în date.
-- **History:** date selectabile, Day/Week, cronologie, timeline Above & Below the Line, actualizări ale progresului, Export Day/Week în Markdown pentru Consultare. Atinge un segment sau o înregistrare pentru detalii.
-- **Day Boxing implicit:** L–V Personal 07–09, Professional 09–17, Transition 17–18, Personal 18–23; weekend Personal; Free 23–07. Ajustabil din Settings; propunerile nu blochează nicio categorie.
-- **Cool-off:** la expirarea naturală a fiecărui timer se deschide automat o fereastră neutră de maximum 5 minute. Are countdown în widgetul rezident, dar nu are semnal sonor. O nouă alegere o scurtează. Oprirea manuală nu generează Cool-off. După Cool-off, starea este BTL – Unaccounted.
-- **Break:** text propriu obligatoriu; estimare opțională a duratei, atribuită numai golurilor Unaccounted deja existente. Exercițiul este ales o singură dată la pornire și persistă la redeschidere. Fără shuffle; poți opri dacă exercițiul nu e sigur. Adaptarea la mediu este permisă.
-- Reset și Shutdown sunt puncte temporale, fără durată. Încheie o sesiune aflată în desfășurare doar la salvarea reflecției; modificări de progres, reflecție Rest și Sync nu au efect asupra timerelor.
 
 ## Configurare Sync (PC + iPhone)
 
@@ -78,42 +36,8 @@ Sincronizarea nu este live și nu presupune import/export manual la fiecare util
 
 **Persistență.** Datele locale ale activităților sunt în IndexedDB, necriptate de aplicație (vault-ul credențialelor este separat și criptat). Protejează dispozitivele și profilul browserului. Ștergerea datelor browserului sau dezinstalarea poate pierde datele nesincronizate. Sync, sau … → Encrypted backup, oferă o copie recuperabilă. Restore backup unește evenimentele autentificate, fără să șteargă datele locale. Pierderea frazei secrete poate face copia criptată inaccesibilă. Nu există trimitere automată către GPT, analytics sau fonturi/scripturi externe. Consultarea exportă Markdown **necriptat**, local, numai când o alegi.
 
-## Cum se calculează History
 
-Timpul se derivă din evenimente și timestampuri absolute, nu din numărul de tick-uri din JavaScript. O sesiune este decupată la prima activitate nouă validă, oprire manuală sau expirare naturală. Golurile devin Unaccounted, nu se consideră automat evitare. Istoricul zilei curente nu include viitorul. În mod implicit, golurile 23:00–07:00 sunt excluse din totaluri; sesiuni și estimări declarate rămân accesibile. Comutatorul full day afișează și include golurile nocturne. Intervalele care trec de miezul nopții sunt separate după data locală. Nu se impune un scor, iar widgetul Unaccounted afișează exclusiv durata intervalului neatribuit curent, nu totalul zilei și nu un scor.
 
-Închiderea/suspendarea PWA nu extinde o sesiune. La redeschidere, expirarea și Cool-off se reconstruiesc automat din timestamp. **Semnalul audio la expirare nu poate fi garantat în fundal, cu ecranul blocat sau aplicația suspendată**; în prim-plan se încearcă un semnal scurt, când browserul permite audio. Session Check se deschide la finalul fiecărei sesiuni noi sau, dacă aplicația era suspendată, la revenire. Rest integrează întrebarea despre activitate în același formular. Confirmarea amânată și reflecțiile se pot edita din History.
+## Teste
 
-## Structura proiectului
-
-| Fișier | Rol |
-|---|---|
-| index.html, styles.css, app.mjs | Interfața responsive și fluxurile funcționale |
-| core.mjs | Model de evenimente, proiecția cronologiei, progresului, Day Boxing și export |
-| storage.mjs | IndexedDB, salvare tranzacțională, notificare între taburile locale |
-| crypto.mjs | Plic criptat autentificat, vault, backup |
-| sync.mjs | GitHub API, verificare privată, SHA, merge și retry |
-| manifest.webmanifest, sw.js, icons | Instalare și cache offline |
-| tests | Teste Node și scenariu browser pentru verificare ulterioară |
-
-## Testare
-
-În folderul aplicației, `npm test` (Node 24+) execută testele de motor, migrare, criptare, merge, client GitHub simulat, structură PWA și interacțiunile UI într-un DOM simulat. Nu sunt necesare dependențe externe pentru aceste teste.
-
-Testul E2E opțional necesită Playwright și Chromium:
-
-```bash
-npm install
-npx playwright install chromium
-# Cu serverul local python pornit pe portul 8765:
-npm run test:browser
-```
-
-Poți folosi `CHROMIUM_PATH` dacă browserul este deja instalat și `BASE_URL` pentru serverul de test. Testul creează date fictive într-un profil temporar și simulează GitHub (nu folosește repository-ul tău). Vezi TEST_REPORT.md pentru limita verificărilor și checklistul de validare reală.
-
-Referințe tehnice:
-- https://docs.github.com/en/rest/repos/contents
-- https://docs.github.com/en/rest/using-the-rest-api/using-cors-and-jsonp-to-make-cross-origin-requests
-- https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API
-- https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/deriveKey
-- https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API
+Cu Node 24, rulează npm test. Raportul și pașii pentru verificarea pe dispozitive sunt în TEST_REPORT.md.

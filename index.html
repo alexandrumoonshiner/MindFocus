@@ -11,7 +11,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=1.31.0">
+<link rel="stylesheet" href="./styles.css?v=2.0.0">
 <title>Mind Focus</title>
 </head>
 <body>
@@ -19,6 +19,7 @@
 <header class="topbar">
   <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div><span class="brand-name">Mind Focus</span><span class="brand-sub">Mind Project</span></div></div>
   <div class="timer-tools">
+  <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Tick volume" title="Tick volume">
   <button type="button" class="timer-sound" id="timer-sound" data-action="timer-sound" aria-label="Timer Sound" aria-pressed="false" aria-describedby="timer-hint">
    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="16" cy="17" r="9"/><path d="M16 12v5l4 2M10 24l-2 3m14-3 2 3M5 10l5-5m17 5-5-5"/>
@@ -29,6 +30,7 @@
   <span id="timer-hint" class="sr-only">Mechanical ticking during active countdowns. The final signal plays in both modes.</span>
   <button class="resident-timer Unaccounted" id="resident-timer" data-view="Control" aria-label="Current activity and timer. Open Control"><span id="resident-type">UNACCOUNTED</span><strong id="header-clock">00:00</strong></button>
   </div>
+<div id="anchor-strip"></div>
 </header>
 <div id="status-strip" role="status" aria-live="polite"></div>
 <main id="main" aria-label="Mind Focus" tabindex="-1"><p class="loading">Opening your workspace…</p></main>
@@ -37,6 +39,6 @@
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-inner"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>Mind Focus requires JavaScript. Enable JavaScript and reopen the app.</noscript>
-<script type="module" src="./app.mjs?v=1.31.0"></script>
+<script type="module" src="./app.mjs?v=2.0.0"></script>
 </body>
 </html>

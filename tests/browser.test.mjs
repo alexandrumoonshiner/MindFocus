@@ -111,7 +111,7 @@ try{
  await expire(p,5);await check(p,'On Track');
  await click(p,'.action.rest');await expire(p,15);await check(p,'On Track','Read and relaxed');
  await click(p,'.action.reset');await fill(p,'dialog [name="untilNow"]','Avoided email');await fill(p,'dialog [name="fromNow"]','Return to Analysis');await save(p);
- await nav(p,'Plan');await click(p,'[data-type="Shutdown"]');await fill(p,'dialog [name="narrative"]','Day reflection');await save(p);
+ await nav(p,'Plan');assert.equal(await p.locator('[data-type="Shutdown"]').count(),0);
  await nav(p,'History');
  await editRow(p,'Unaccounted','Gap reflection');
  await editRow(p,'Cool-off','Neutral reflection');
@@ -120,7 +120,7 @@ try{
  assert.match(await p.locator('.history-list').innerText(),/Read and relaxed|Gym end to end/);
  await shot(p,'desktop-history');
  const dlPromise=p.waitForEvent('download');await click(p,'[data-action="export"]');const dl=await dlPromise;const md=await readFile(await dl.path(),'utf8');
- for(const t of ['Gym end to end','Gym, travel and pack','Gap reflection','Neutral reflection','Estimated reflection','Edited switch','Read and relaxed','Unaccounted','Cool-off','On Track','Day reflection'])assert(md.includes(t),t+' missing from export');
+ for(const t of ['Gym end to end','Gym, travel and pack','Gap reflection','Neutral reflection','Estimated reflection','Edited switch','Read and relaxed','Unaccounted','Cool-off','On Track'])assert(md.includes(t),t+' missing from export');
  assert.equal(md.split('Gym, travel and pack').length,2);
  await click(p,'[data-action="history-mode"][data-mode="week"]');assert.equal(await p.locator('.week-row').count(),7);
  console.log('PASS desktop: all seven timers, natural and manual session checks, Later, Plan, navigation, reflections and export');
@@ -149,5 +149,15 @@ try{
  await p.clock.setSystemTime(new Date(await p.evaluate(()=>Date.now()+26*60000)));await p.reload();
  await checkTitle(p);await header(p,'UNACCOUNTED');await check(p,'On Track','After reload');
  console.log('PASS mobile viewport, encrypted mock PC ↔ phone, offline SW reload, expired session prompt after reload');
+ await nav(phone,'Control');
+ await click(phone,'[data-action="park"]');
+ await fill(phone,'dialog [name="thought"]','One line\nAnother thought');
+ await click(phone,'dialog [name="polarity"][value="Negative"]');
+ await nav(phone,'History');
+ await click(phone,'.park-row');
+ await click(phone,'dialog [name="result"][value="Noise"]');
+ await click(phone,'[data-filter="Closed"]');
+ assert.match(await phone.locator('.park-row').first().innerText(),/Noise/);
+ await shot(phone,'mind-park-closed');
  assert.deepEqual(errors,[]);await mobile.close();await ctx.close();
 }finally{await browser.close();}

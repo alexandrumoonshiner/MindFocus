@@ -1,20 +1,22 @@
-import {createTickPlayer} from './timer-sound.mjs?v=1.31.0';
+import {createTickPlayer} from './timer-sound.mjs?v=2.0.0';
 const playTick=createTickPlayer();
 const soundKey='mindfocus.timerSound:'+new URL('.',import.meta.url).pathname;
+let volume=1;
+try{const v=window.localStorage.getItem(soundKey+'.volume');if(v!=null&&Number(v)>=0&&Number(v)<=1)volume=Number(v);}catch{}
 let soundEnabled=false;
 try{soundEnabled=window.localStorage.getItem(soundKey)==='on';}catch{}
 function refreshSound(){
- const button=$('#timer-sound');
+ const button=$('#timer-sound');$('#volume').value=String(Math.round(volume*100));
  button.setAttribute('aria-pressed',String(soundEnabled));
  button.title='Timer Sound '+(soundEnabled?'ON':'OFF')+' · Final alarm always enabled';
 }
 function updateSound(s){
- playTick(audioContext,s,Date.now(),soundEnabled);
+ playTick(audioContext,s,Date.now(),soundEnabled,volume);
 }
-import {achievementDay,MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical,CHECK_STATUSES,pendingChecks,residentTimer,reflectionTarget,reflectionsForRow,projectReflections} from './core.mjs?v=1.31.0';
-import {read,append,appendMany,metadata,mergeLocal,resetData,channel} from './storage.mjs?v=1.31.0';
-import {encrypt,decrypt,decodeBundle} from './crypto.mjs?v=1.31.0';
-import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs?v=1.31.0';
+import {dayNote,clock,parkList,anchorFor,fastList,achievementDay,MIN,COOL,TYPES,FIXED,EXERCISES,CONTEXTS,DEFAULT_SETTINGS,CLASS,LABELS,projectPlan,projectSessions,currentState,suggestContext,historyFor,localDateKey,dateFromKey,dayOffset,weekStart,localMinuteOnDay,clockShort,contextTime,durationText,intervalNote,exportMarkdown,minutesValid,coherentSettings,mergeBundles,canonical,CHECK_STATUSES,pendingChecks,residentTimer,reflectionTarget,reflectionsForRow,projectReflections} from './core.mjs?v=2.0.0';
+import {read,append,appendMany,metadata,mergeLocal,resetData,channel} from './storage.mjs?v=2.0.0';
+import {encrypt,decrypt,decodeBundle} from './crypto.mjs?v=2.0.0';
+import {DEFAULT_CONNECTION,validateConnection,createGithubClient,synchronize} from './sync.mjs?v=2.0.0';
 
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#dialog'), di=$('#dialog-inner');
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -62,8 +64,12 @@ function renderHeader(s=getState()){
 }
 function render(){
  if(!state)return;
+ if(historyDay===localDate&&localDate!==localDateKey())historyDay=localDateKey();
  const s=getState();updateSound(s);renderHeader(s);
  if(view==='Control')renderControl(s);else if(view==='Plan')renderPlan(s);else renderHistory();
+ renderAnchor(s);
+ if(view==='Plan')renderInbox();
+ if(view==='Control'&&s.type==='Active')main.innerHTML+='<button class="park-button" data-action="park" aria-label="Mind Park">Mind Park · '+parkList(evs()).filter(p=>p.sessionId===s.session.sessionId).length+'</button>';
  observe(s);updateClock(s);
 }
 function actionCard(type,desc,duration,icon,wide=false){
@@ -78,8 +84,9 @@ function followup(s){
  const a=s.session;if(!a||s.type==='Active'||followupDismissed.has(a.sessionId))return '';
  if(!a.natural||Date.now()-a.plannedEnd>30*MIN)return '';
  if(a.type==='Start'||a.type==='Focus'){
-  const ent=plan().achievements.find(e=>e.id===a.achievementId&&e.progress<100);if(!ent)return '';
-  return '<div class="notice"><div><h3>'+escape(a.type)+' completed</h3><p>'+escape(a.labelSnapshot)+'</p></div><button class="primary" data-action="follow-focus" data-id="'+attr(a.achievementId)+'">'+(a.type==='Start'?'Continue in Focus':'Focus again')+'</button>'+(a.type==='Focus'?'<button class="ghost" data-action="edit-ach" data-id="'+attr(a.achievementId)+'">Progress</button>':'')+'</div>';
+  const ent=plan().achievements.find(e=>e.id===a.achievementId&&e.progress<100);
+  if(!ent&&(!a.fastId||!fastList(evs()).some(x=>x.fastId===a.fastId)))return '';
+  return '<div class="notice"><div><h3>'+escape(a.type)+' completed</h3><p>'+escape(a.labelSnapshot)+'</p></div><button class="primary" data-action="follow-focus" data-id="'+attr(a.achievementId||a.fastId)+'">'+(a.type==='Start'?'Continue in Focus':'Focus again')+'</button>'+(a.type==='Focus'&&ent?'<button class="ghost" data-action="edit-ach" data-id="'+attr(a.achievementId)+'">Progress</button>':'')+'</div>';
  }
  if(a.type==='Switch'&&a.sourceAchievementId&&plan().achievements.some(e=>e.id===a.sourceAchievementId&&e.progress<100))return '<div class="notice"><div><h3>Switch completed</h3><p>Return to your chosen realization.</p></div><button class="primary" data-action="follow-focus" data-id="'+attr(a.sourceAchievementId)+'">Return to Focus</button></div>';
  return '';
@@ -108,7 +115,7 @@ function renderPlan(s){
  '<div class="section-title"><h2>Desired Achievements</h2></div><div class="plan-context">'+order.map(c=>{const a=p.achievements.filter(a=>a.context===c&&a.progress<100);return contextCard(c,a.length?'<div>'+a.map(x=>achCard(x)).join('')+'</div>':'<p class="empty">No open realizations.</p>','add-ach',ctx===c);}).join('')+'</div>'+
  '<div class="section-title"><h2>Daily Recurrence</h2></div><p class="small muted" style="margin-bottom:10px">Productive mini breaks for Switch.</p><div class="plan-context">'+order.map(c=>{const rr=p.recurrences.filter(a=>a.context===c);return contextCard(c,rr.length?'<div>'+rr.map(r=>'<div class="rec-row '+(!r.active?'inactive':'')+'"><div><span class="list-name">'+escape(r.label)+'</span>'+(!r.active?'<p class="detail-meta">Inactive</p>':'')+'</div><button class="edit-btn" data-action="edit-rec" data-id="'+attr(r.id)+'">Edit</button></div>').join('')+'</div>':'<p class="empty">Add activities for this context.</p>','add-rec',ctx===c);}).join('')+'</div>'+
  '<div class="section-title"><h2>Closed</h2><span class="muted small">'+closed.length+' realized</span></div><section class="card closed">'+(closed.length?'<details><summary>View completed realizations</summary>'+closed.slice().sort((a,b)=>b.completedAt-a.completedAt).map(a=>'<div class="small muted" style="margin-top:9px">'+a.context+'</div>'+achCard(a,true)).join('')+'</details>':'<p class="empty">Completed realizations will appear here.</p>')+'</section>'+
- '<div class="section-title"><h2>End of day</h2></div><div class="card plan-lead"><div><h2>Shutdown</h2><p>Reflect on how the day went.</p></div><button class="secondary" data-action="choose" data-type="Shutdown">Reflect</button></div>';
+ '';
 }
 function addDetail(obj){historyDetails.push(obj);return historyDetails.length-1;}
 function rangeTitle(from,to){
@@ -116,25 +123,26 @@ function rangeTitle(from,to){
  return historyMode==='day'?d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric'}):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' – '+e.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
 }
 function chartDay(key,h,week=false){
- const start=localMinuteOnDay(key,overnight?0:h.settings.reportStart),end=localMinuteOnDay(key,overnight?1440:h.settings.reportEnd);
+ const full=overnight||historyParks.some(p=>localDateKey(p.timestamp)===key&&(p.timestamp<localMinuteOnDay(key,h.settings.reportStart)||p.timestamp>=localMinuteOnDay(key,h.settings.reportEnd)));
+ const start=localMinuteOnDay(key,full?0:h.settings.reportStart),end=localMinuteOnDay(key,full?1440:h.settings.reportEnd);
  const width=end-start;if(width<=0)return '';
- const hourCount=overnight?24:(h.settings.reportEnd-h.settings.reportStart)/60;
+ const hourCount=full?24:(h.settings.reportEnd-h.settings.reportStart)/60;
  const tickN=6;
- const ticks=Array.from({length:tickN+1},(_,i)=>{const x=start+width*i/tickN;return {p:i/tickN*100,label:i===tickN&&overnight?'24:00':clockShort(x)};});
+ const ticks=Array.from({length:tickN+1},(_,i)=>{const x=start+width*i/tickN;return {p:i/tickN*100,label:i===tickN&&full?'24:00':clockShort(x)};});
  const segs=h.fullRows.filter(x=>x.end>start&&x.start<end).map(s=>{
   const a=Math.max(s.start,start),z=Math.min(s.end,end),l=(a-start)/width*100,w=(z-a)/width*100;
   const detail=addDetail({row:{...s,start:a,end:z},h});
   return '<button class="segment '+s.category+'" style="left:'+l+'%;width:'+w+'%" data-action="history-detail" data-index="'+detail+'" title="'+attr(clockShort(a)+' – '+clockShort(z)+' '+LABELS[s.category])+'" aria-label="'+attr(clockShort(a)+' to '+clockShort(z)+' '+LABELS[s.category])+'"></button>';
  });
  const points=h.points.filter(p=>p.timestamp>=start&&p.timestamp<end).map(p=>'<button class="point-mark" style="left:'+((p.timestamp-start)/width*100)+'%" data-action="history-detail" data-index="'+addDetail({point:p,h})+'" aria-label="'+attr(p.kind+' at '+clockShort(p.timestamp))+'" title="'+attr(p.kind+' '+clockShort(p.timestamp))+'"></button>');
- return '<div class="week-row">'+(week?'<div class="chart-day">'+escape(dateFromKey(key).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))+'</div>':'')+'<div class="timeline-chart '+(week?'week-chart':'')+'"><div class="baseline"></div>'+ticks.map(t=>'<div class="gridline" style="left:'+t.p+'%"></div>').join('')+segs.join('')+points.join('')+'</div><div class="axis-labels">'+ticks.map(t=>'<span class="axis-label" style="left:'+t.p+'%">'+t.label+'</span>').join('')+'</div></div>';
+ return '<div class="week-row">'+(week?'<div class="chart-day">'+escape(dateFromKey(key).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))+'</div>':'')+'<div class="timeline-chart '+(week?'week-chart':'')+'"><div class="baseline"></div>'+ticks.map(t=>'<div class="gridline" style="left:'+t.p+'%"></div>').join('')+segs.join('')+points.join('')+parkMarkers(start,end)+'</div><div class="axis-labels">'+ticks.map(t=>'<span class="axis-label" style="left:'+t.p+'%">'+t.label+'</span>').join('')+'</div></div>';
 }
 function recordHTML(entry,h){
  const index=addDetail({...entry,h});
  if(entry.row){
   const r=entry.row;const title=r.type+(r.labelSnapshot&&r.labelSnapshot!==r.type?' · '+r.labelSnapshot:'');
   const note=intervalNote(r,h.eligible),refs=reflectionsForRow(h.reflections,r);
-  const marker=[r.plannedMinutes?'Session Check: '+r.checkStatus:'',refs.length?'Reflection'+(refs.length>1?'s ('+refs.length+')':''):''].filter(Boolean).join(' · ');
+  const marker=[r.plannedMinutes?'Session Check: '+r.checkStatus:'',r.plannedMinutes?'Interruptions: '+(interruptionsBySession.get(r.sessionId)||0):'',refs.length?'Reflection'+(refs.length>1?'s ('+refs.length+')':''):''].filter(Boolean).join(' · ');
   return '<div class="record-wrap"><button class="record" data-action="history-detail" data-index="'+index+'"><span class="dot '+r.category+'"></span><span class="record-content"><span class="rec-name">'+escape(title)+'</span><span class="rec-note">'+escape(note||(refs.length?refs[0].text:LABELS[r.category]+(r.status?' · '+r.status:'')))+'</span>'+(marker?'<span class="record-marker">'+escape(marker)+'</span>':'')+'</span><span class="record-time">'+clockShort(r.start)+'–'+clockShort(r.end)+'<span class="record-dur" style="display:block">'+escape(durationText(r.end-r.start))+'</span></span></button><button class="edit-btn block-edit" data-action="history-edit" data-index="'+index+'" aria-label="Edit '+attr(title)+'">Edit</button></div>';
  }
  if(entry.reflection){const r=entry.reflection,t=r.target;return '<div class="record-wrap"><button class="record" data-action="history-detail" data-index="'+index+'"><span class="dot Point"></span><span class="record-content"><span class="rec-name">Reflection — '+escape(t.blockType)+'</span><span class="rec-note">'+escape(r.text)+'</span><span class="record-marker">Original interval: '+escape(contextTime(t.start))+' – '+escape(contextTime(t.end))+'</span></span></button><button class="edit-btn block-edit" data-action="history-edit" data-index="'+index+'">Edit</button></div>';
@@ -148,6 +156,9 @@ function recordHTML(entry,h){
  return '<button class="record" data-action="history-detail" data-index="'+index+'"><span class="dot Point"></span><span class="record-content"><span class="rec-name">'+escape(name)+'</span><span class="rec-note">'+escape(note)+'</span></span><span class="record-time">'+clockShort(p.timestamp)+'</span></button>';
 }
 function renderHistory(){
+ historyParks=parkList(evs());
+ interruptionsBySession=new Map();
+ for(const thought of historyParks)interruptionsBySession.set(thought.sessionId,(interruptionsBySession.get(thought.sessionId)||0)+1);
  historyDetails=[];
  const from=historyMode==='day'?historyDay:weekStart(historyDay),to=dayOffset(from,historyMode==='day'?1:7),h=historyFor(evs(),from,to,Date.now(),overnight);
  const entries=[...h.rows.map(r=>({time:r.start,row:r})),...h.orphanReflections.map(r=>({time:Math.max(h.from,r.target.start),reflection:r})),...h.points.map(p=>({time:p.timestamp,point:p})),...h.ignored.filter(e=>e.timestamp>=h.from&&e.timestamp<h.to).map(e=>({time:e.timestamp,ignored:e})),...evs().filter(e=>e.timestamp>=h.from&&e.timestamp<h.to&&(e.kind.startsWith('Achievement')||e.kind.startsWith('Recurrence'))).map(e=>({time:e.timestamp,change:e}))].sort((a,b)=>a.time-b.time);
@@ -155,7 +166,7 @@ function renderHistory(){
  for(const entry of entries){const key=localDateKey(entry.time);if(key!==last&&historyMode==='week'){records+='<p class="day-divider">'+escape(dateFromKey(key).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}))+'</p>';last=key;}records+=recordHTML(entry,h);}
  const days=Array.from({length:historyMode==='day'?1:7},(_,i)=>dayOffset(from,i));
  main.innerHTML='<div class="page-head"><div><p class="eyebrow">Developing awareness</p><h1>History</h1></div></div><div class="history-tools"><div class="segmented" aria-label="Period"><button class="'+(historyMode==='day'?'selected':'')+'" data-action="history-mode" data-mode="day">Day</button><button class="'+(historyMode==='week'?'selected':'')+'" data-action="history-mode" data-mode="week">Week</button></div><div class="date-nav"><button data-action="date-prev" aria-label="Previous period">‹</button><input id="history-date" type="date" aria-label="Choose date" value="'+historyDay+'" max="'+localDateKey()+'"><button data-action="date-next" '+(dayOffset(from,historyMode==='day'?1:7)>localDateKey()?'disabled':'')+' aria-label="Next period">›</button></div><button class="export-btn" data-action="export">Export '+(historyMode==='day'?'Day':'Week')+'</button></div><div class="history-title"><div><h2>Above &amp; Below the Line</h2><p>'+escape(rangeTitle(from,to))+'</p></div></div><label class="check"><input type="checkbox" id="overnight" '+(overnight?'checked':'')+'> Show full day and include overnight gaps</label><div class="chart-card">'+days.map(key=>chartDay(key,h,historyMode==='week')).join('')+
- '<div class="legend">'+['Productive','Conscious','Neutral','Unintended','Unaccounted'].map(c=>'<span class="key"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (estimated)'}[c]||c)+'</span>').join('')+'<span class="key"><i class="dot Point"></i>Reflection</span></div></div><div class="summary-grid">'+Object.entries(h.totals).map(([c,v])=>'<div class="summary-item"><span class="summary-label"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (est.)'}[c]||c)+'</span><strong class="summary-value">'+escape(durationText(v))+'</strong></div>').join('')+'</div><p class="small muted">Unaccounted is unknown, not necessarily unproductive. Cool-off is neutral; estimates are separate.</p><div class="section-title"><h2>Achievement Progress</h2></div>'+days.filter(d=>d<=localDateKey()).map(d=>'<section class="card"><h3>'+d+'</h3>'+dailyReviewMarkup(d)+'<button class="ghost" data-action="daily-review" data-day="'+d+'">Edit reflections</button></section>').join('')+'<div class="section-title"><h2>Chronology</h2></div><div class="history-list">'+(records||'<div class="card"><p class="empty">No entries for this period.</p></div>')+'</div>';
+ '<div class="legend">'+['Productive','Conscious','Neutral','Unintended','Unaccounted'].map(c=>'<span class="key"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (estimated)'}[c]||c)+'</span>').join('')+'<span class="key"><i class="dot Point"></i>Reflection</span><span class="key"><i class="dot" style="background:#ff6868"></i>Mind Park</span></div></div><div class="summary-grid">'+Object.entries(h.totals).map(([c,v])=>'<div class="summary-item"><span class="summary-label"><i class="dot '+c+'"></i>'+({Neutral:'Cool-off',Unintended:'Unintended (est.)'}[c]||c)+'</span><strong class="summary-value">'+escape(durationText(v))+'</strong></div>').join('')+'</div><p class="small muted">Unaccounted is unknown, not necessarily unproductive. Cool-off is neutral; estimates are separate.</p><div class="section-title"><h2>Achievement Progress</h2></div>'+days.filter(d=>d<=localDateKey()).map(d=>'<section class="card"><h3>'+d+'</h3>'+dailyReviewMarkup(d)+reviewButton(d)+'</section>').join('')+''+parkHistory(from,to)+'<div class="section-title"><h2>Chronology</h2></div><div class="history-list">'+(records||'<div class="card"><p class="empty">No entries for this period.</p></div>')+'</div>';
 }
 function closeDialog(invoke=true){
  if(!dlg.open)return;pinnedDetail=null;const cb=dialogClose;dialogClose=null;dialogHandler=null;dlg.close();if(invoke&&cb)cb();
@@ -196,10 +207,10 @@ async function beginSession(type,fields={},minutes=FIXED[type]){
  closeDialog(false);setView(type==='Intention'?'Plan':'Control');
 }
 function selectedContext(){const c=context();return CONTEXTS.includes(c)?c:'Personal';}
-function openEditAchievement(id,category=selectedContext(),after=null){
+function openEditAchievement(id,category=selectedContext(),after=null,origin=null){
  const a=plan().achievements.find(e=>e.id===id);
  showDialog(a?'Edit realization':'Add realization',formMarkup(
- field('Realization',textarea('description',a?.description||'','required maxlength="2000" placeholder="What do I want to achieve?"'))+
+ field('Realization',textarea('description',a?.description||origin?.title?.slice(0,2000)||'','required maxlength="2000" placeholder="What do I want to achieve?"'))+
  field('Context',contextSelect(a?.context||category))+
  field('Time horizon','<select name="horizon" required><option value="" '+(!a?.horizon?'selected':'')+'>Choose horizon</option>'+['Single Day','Multi Day'].map(h=>'<option '+(a?.horizon===h?'selected':'')+'>'+h+'</option>').join('')+'</select>')+
  field('Progress (%)','<div class="form-grid"><input id="progress-range" type="range" min="0" max="100" step="1" value="'+(a?.progress??0)+'" aria-label="Progress slider"><input id="progress-number" type="number" name="progress" min="0" max="100" step="1" value="'+(a?.progress??0)+'" required></div>','100% moves the realization to Closed.'),a?'Save changes':'Add realization'),async fd=>{
@@ -207,21 +218,21 @@ function openEditAchievement(id,category=selectedContext(),after=null){
   if(!description)throw new Error('Enter a realization.');
   const horizon=String(fd.get('horizon')||'');if(!['Single Day','Multi Day'].includes(horizon))throw new Error('Choose a time horizon.');
   const patch={description,context:c,progress,horizon},entityId=a?.id||crypto.randomUUID();
-  await commit(a?'AchievementUpdated':'AchievementCreated',{entityId,patch});closeDialog(false);toast(progress===100?'Realization completed.':'Realization saved.');
+  await saveEntity(a?'AchievementUpdated':'AchievementCreated',entityId,patch,origin);closeDialog(false);toast(progress===100?'Realization completed.':'Realization saved.');
   if(after)after(entityId);
  });
  $('#progress-range').addEventListener('input',e=>$('#progress-number').value=e.target.value);
  $('#progress-number').addEventListener('input',e=>$('#progress-range').value=e.target.value);
 }
-function openEditRecurrence(id,category=selectedContext(),after=null){
+function openEditRecurrence(id,category=selectedContext(),after=null,origin=null){
  const r=plan().recurrences.find(e=>e.id===id);
  showDialog(r?'Edit activity':'Add recurrent activity',formMarkup(
- field('Activity',inputText('label',r?.label||'','required maxlength="1000" placeholder="e.g. Mail Action"'))+
+ field('Activity',textarea('label',r?.label||origin?.title?.slice(0,1000)||'','required maxlength="1000" placeholder="e.g. Mail Action"'))+
  field('Context',contextSelect(r?.context||category))+
  '<label class="check"><input type="checkbox" name="active" '+(r?.active!==false?'checked':'')+'> Active for Switch</label>',r?'Save changes':'Add activity'),async fd=>{
   const label=String(fd.get('label')).trim();if(!label)throw new Error('Enter an activity.');
   const entityId=r?.id||crypto.randomUUID();
-  await commit(r?'RecurrenceUpdated':'RecurrenceCreated',{entityId,patch:{label,context:String(fd.get('context')),active:fd.has('active')}});closeDialog(false);toast('Recurrent activity saved.');if(after)after(entityId);
+  await saveEntity(r?'RecurrenceUpdated':'RecurrenceCreated',entityId,{label,context:String(fd.get('context')),active:fd.has('active')},origin);closeDialog(false);toast('Recurrent activity saved.');if(after)after(entityId);
  });
 }
 function groupedOptions(items,isRec,id){
@@ -236,13 +247,16 @@ function durationField(type){
  return field('Duration','<select name="duration" id="duration-choice">'+values.map(x=>'<option value="'+x+'" '+(x===(type==='Focus'?25:type==='Between'?30:15)?'selected':'')+'>'+x+' minutes</option>').join('')+'<option value="custom">Custom</option></select>')+'<div id="custom-duration" hidden>'+field('Custom minutes','<input type="number" name="customMinutes" min="1" max="1440" step="1" value="30">')+'</div>';
 }
 function chooseWork(type,preselected=null){
+ const pending=fastList(evs()).find(x=>x.fastId===preselected);
+ if(pending)return fastEntry(type,pending);
  const isRec=type==='Switch',items=isRec?plan().recurrences.filter(x=>x.active):plan().achievements.filter(x=>x.progress<100);
+ const fastButton='<button type="button" class="secondary fast" data-action="fast" data-type="'+type+'">+ Fast Entry</button>';
  if(!items.length){
-  showDialog(type,'<p>'+(isRec?'Add a recurrent activity to start a productive mini break.':'Add an open realization to begin.')+'</p><div class="actions"><button class="primary" data-action="'+(isRec?'new-rec-for':'new-ach-for')+'" data-type="'+type+'">+ Add '+(isRec?'activity':'realization')+'</button></div>');
+  showDialog(type,fastButton+'<p>'+(isRec?'Add a recurrent activity to start a productive mini break.':'Add an open realization to begin.')+'</p><div class="actions"><button class="primary" data-action="'+(isRec?'new-rec-for':'new-ach-for')+'" data-type="'+type+'">+ Add '+(isRec?'activity':'realization')+'</button></div>');
   return;
  }
  const source=type==='Switch'&&getState().session;const note=type==='Switch'&&source?.achievementId?'<p>Temporarily switch away from '+escape(source.labelSnapshot)+'.</p>':'';
- showDialog(type,note+formMarkup(field(isRec?'Recurrent activity':'Desired achievement','<select name="entity" required>'+groupedOptions(items,isRec,preselected)+'</select>')+
+ showDialog(type,note+fastButton+formMarkup(field(isRec?'Recurrent activity':'Desired achievement','<select name="entity" required>'+groupedOptions(items,isRec,preselected)+'</select>')+
  (type==='Start'?'<p class="small muted">Just five minutes. No result is required.</p>':durationField(type)),'Begin '+type),async fd=>{
   const id=String(fd.get('entity')),minutes=type==='Start'?5:fd.get('duration')==='custom'?Number(fd.get('customMinutes')):Number(fd.get('duration'));
   await beginSession(type,isRec?{recurrenceId:id}:{achievementId:id},minutes);
@@ -250,7 +264,7 @@ function chooseWork(type,preselected=null){
  const c=$('#duration-choice');if(c)c.addEventListener('change',()=>$('#custom-duration').hidden=c.value!=='custom');
 }
 function openBetween(){
- showDialog('Between',formMarkup(field('Activity (optional)',inputText('label','','maxlength="2000" placeholder="e.g. Gym end to end"'))+durationField('Between'),'Begin Between'),async fd=>{
+ showDialog('Between',formMarkup(field('Activity (optional)',textarea('label','','maxlength="2000" placeholder="e.g. Gym end to end"'))+durationField('Between'),'Begin Between'),async fd=>{
   const minutes=fd.get('duration')==='custom'?Number(fd.get('customMinutes')):Number(fd.get('duration'));
   await beginSession('Between',{label:String(fd.get('label')||'')},minutes);
  });
@@ -267,19 +281,14 @@ function openBreak(){
  });
  $('#estimate-choice').addEventListener('change',e=>$('#estimate-custom').hidden=e.target.value!=='custom');
 }
-function dailyReviewMarkup(day,editable=false){
- const rows=achievementDay(evs(),day);const summary='<p class="small muted">'+rows.filter(a=>a.status==='Completed').length+' completed · '+rows.filter(a=>a.status==='Progressed').length+' progressed · '+rows.filter(a=>a.horizon==='Single Day'&&a.progress<100).length+' Single Day open</p>';return summary+(['Completed','Progressed','Revised','No progress'].map(status=>{const group=rows.filter(a=>a.status===status);return group.length?'<h3>'+status+'</h3>'+group.map(a=>'<div class="list-item"><div class="list-name">'+horizonIcon(a)+escape(a.description)+'</div><p class="small muted">'+a.previous+'% → '+a.progress+'% · '+a.days+' calendar day(s) · Focus today '+escape(durationText(a.dailyFocusMs))+'</p><div class="progress-track daily-progress"><div class="progress-fill" style="width:'+a.progress+'%"></div></div><p class="small muted">Created '+escape(localDateKey(a.createdAt))+(a.completedAt?' · Completed '+escape(localDateKey(a.completedAt)):'')+' · Total Focus '+escape(durationText(a.focusMs))+' / '+a.focusCount+' sessions · '+a.progressDays+' progress days</p>'+(editable?field(status==='Completed'?'What contributed to success?':status==='No progress'?'What held me back? (or deliberate priority)': 'What helped or limited progress?',textarea('review-'+a.id,a.reflection,'maxlength="20000"')):(a.reflection?'<p class="detail-text">'+escape(a.reflection)+'</p>':''))+'</div>').join(''):'';}).join('')||'<p class="empty">No achievements for this day.</p>');
+function dailyReviewMarkup(day){
+ const rows=achievementDay(evs(),day);const summary='<p class="small muted">'+rows.filter(a=>a.status==='Completed').length+' completed · '+rows.filter(a=>a.status==='Progressed').length+' progressed · '+rows.filter(a=>a.horizon==='Single Day'&&a.progress<100).length+' Single Day open</p>';return summary+(['Completed','Progressed','Revised','No progress'].map(status=>{const group=rows.filter(a=>a.status===status);return group.length?'<h3>'+status+'</h3>'+group.map(a=>'<div class="list-item"><div class="list-name">'+horizonIcon(a)+escape(a.description)+'</div><button class="edit-btn" data-action="goal-note" data-day="'+day+'" data-id="'+attr(a.id)+'">Edit reflection</button><p class="small muted">'+a.previous+'% → '+a.progress+'% · '+a.days+' calendar day(s) · Focus today '+escape(durationText(a.dailyFocusMs))+'</p><div class="progress-track daily-progress"><div class="progress-fill" style="width:'+a.progress+'%"></div></div><p class="small muted">Created '+escape(localDateKey(a.createdAt))+(a.completedAt?' · Completed '+escape(localDateKey(a.completedAt)):'')+' · Total Focus '+escape(durationText(a.focusMs))+' / '+a.focusCount+' sessions · '+a.progressDays+' progress days</p>'+(a.reflection?'<p class="detail-text">'+escape(a.reflection)+'</p>':'')+'</div>').join(''):'';}).join('')||'<p class="empty">No achievements for this day.</p>');
 }
-function reviewEntries(day,fd,rows){return rows.flatMap(a=>{const raw=fd.get('review-'+a.id);if(raw===null)return [];const text=String(raw).trim();return text===a.reflection?[]:[{kind:'DailyAchievementReflected',fields:{achievementId:a.id,day,text}}];});}
-function openDailyReview(day){const rows=achievementDay(evs(),day);showDialog('Daily Achievement Reflection — '+day,formMarkup(dailyReviewMarkup(day,true),'Save reflections'),async fd=>{await commitMany(reviewEntries(day,fd,rows));closeDialog(false);toast('Reflections saved.');});}
 function openReflection(type){
- const isReset=type==='Reset',day=localDateKey(),rows=isReset?[]:achievementDay(evs(),day);
- showDialog(type,formMarkup(isReset?
- field('Until now',textarea('untilNow','','required maxlength="20000" placeholder="How have I been until this moment?"'))+field('From now',textarea('fromNow','','required maxlength="20000" placeholder="How do I choose to continue?"')):
- field('How did the day go?',textarea('narrative','','maxlength="20000" placeholder="Reflect freely (optional)."'))+'<h2>Daily Achievement Reflection</h2>'+dailyReviewMarkup(day,true),'Save reflection'),async fd=>{
- const fields=isReset?{untilNow:String(fd.get('untilNow')).trim(),fromNow:String(fd.get('fromNow')).trim()}:{narrative:String(fd.get('narrative')).trim()};
- if(isReset&&Object.values(fields).some(x=>!x))throw new Error('Enter your reflection.');
- if(isReset)await commit(type,fields);else await commitMany([{kind:type,fields:{narrative:fields.narrative||'No general reflection recorded.'}},...reviewEntries(day,fd,rows)]);closeDialog(false);setView(type==='Reset'?'Control':'Plan');toast(type+' saved.');
+ showDialog('Reset',formMarkup(field('Until now',textarea('untilNow','','required maxlength="20000"'))+field('From now',textarea('fromNow','','required maxlength="20000"'))),async fd=>{
+  const untilNow=String(fd.get('untilNow')).trim(),fromNow=String(fd.get('fromNow')).trim();
+  if(!untilNow||!fromNow)throw new Error('Enter your reflection.');
+  await commit('Reset',{untilNow,fromNow});closeDialog(false);setView('Control');
  });
 }
 function checkOptions(current='Unverified',required=false){
@@ -316,14 +325,15 @@ function choose(type){
  if(type==='Between')return openBetween();
  if(type==='Break')return openBreak();
  if(type==='Rest')return beginSession('Rest');
- if(type==='Reset'||type==='Shutdown')return openReflection(type);
+ if(type==='Reset')return openReflection(type);
 }
 function openActivityMenu(){
- showDialog('Choose an activity','<div class="dialog-list">'+['Start','Focus','Switch','Between','Break','Rest','Reset','Intention','Shutdown'].map(t=>'<button data-action="choose" data-type="'+t+'">'+t+' <span class="muted">›</span></button>').join('')+'</div>');
+ showDialog('Choose an activity','<div class="dialog-list">'+['Start','Focus','Switch','Between','Break','Rest','Reset','Intention'].map(t=>'<button data-action="choose" data-type="'+t+'">'+t+' <span class="muted">›</span></button>').join('')+'</div>');
 }
 function blockTitle(r){return r.type+(r.labelSnapshot&&r.labelSnapshot!==r.type?' · '+r.labelSnapshot:'');}
 function detailsMarkup(r,h){
  const details=[['Category',LABELS[r.category]],['Included time',durationText(r.end-r.start)],['From',contextTime(r.start)],['To',contextTime(r.end)]];
+ if(r.plannedMinutes)details.push(['Interruptions',String(parkList(evs()).filter(p=>p.sessionId===r.sessionId).length)]);
  if(r.plannedMinutes)details.push(['Planned',r.plannedMinutes+' min'],['Status',r.status],['Effective session',durationText(r.effectiveMs??r.end-r.start)],['Session Check',r.checkStatus]);
  if(r.context)details.push(['Context',r.context]);const note=intervalNote(r,h.eligible);
  return '<div class="detail-grid">'+details.map(([k,v])=>'<div><span>'+escape(k)+'</span>'+escape(v)+'</div>').join('')+'</div>'+(note?'<p class="detail-text">'+escape(note)+'</p>':'');
@@ -374,8 +384,150 @@ function openBlockEditor(index,refId=null,newNote=false){
 }
 function openMenu(){
  const result=lastSyncMessage||state.lastSyncResult||'',error=lastSyncError||state.lastSyncError||'';
- showDialog('Mind Focus','<p class="small muted">'+escape(state.lastSync?'Last sync '+contextTime(state.lastSync):'Not yet synchronized')+'</p>'+(result?'<p class="small muted">Last result: '+escape(result)+'</p>':'')+(error?'<p class="warning">'+escape(error)+'</p>':'')+'<div class="dialog-list"><button data-action="sync" '+(syncing?'disabled':'')+'>'+(syncing?'Syncing…':'Sync')+' <span class="muted">↻</span></button><button data-action="settings">Settings <span class="muted">›</span></button><button data-action="sync-settings">Sync configuration <span class="muted">›</span></button><button data-action="backup-export">Encrypted backup <span class="muted">›</span></button><button data-action="backup-restore">Restore backup <span class="muted">›</span></button>'+(credentials?'<button data-action="lock">Lock sync credentials</button>':'')+'<button data-action="about">About <span class="muted">v1.31</span></button></div>');
+ showDialog('Mind Focus','<p class="small muted">'+escape(state.lastSync?'Last sync '+contextTime(state.lastSync):'Not yet synchronized')+'</p>'+(result?'<p class="small muted">Last result: '+escape(result)+'</p>':'')+(error?'<p class="warning">'+escape(error)+'</p>':'')+'<div class="dialog-list"><button data-action="sync" '+(syncing?'disabled':'')+'>'+(syncing?'Syncing…':'Sync')+' <span class="muted">↻</span></button><button data-action="settings">Settings <span class="muted">›</span></button><button data-action="sync-settings">Sync configuration <span class="muted">›</span></button><button data-action="backup-export">Encrypted backup <span class="muted">›</span></button><button data-action="backup-restore">Restore backup <span class="muted">›</span></button>'+(credentials?'<button data-action="lock">Lock sync credentials</button>':'')+'<button data-action="about">About <span class="muted">v2.0</span></button></div>');
 }
+let interruptionsBySession=new Map(),historyParks=[],parkFilter='All',parkAll=false,anchorSecond=-1,liveAnchor=null;
+const button2=(action,label,id='',cls='ghost')=>'<button type="button" class="'+cls+'" data-action="'+action+'" data-id="'+attr(id)+'">'+escape(label)+'</button>';
+const select2=(name,values,current)=>'<select name="'+name+'">'+values.map(v=>'<option value="'+attr(v)+'" '+(current===v?'selected':'')+'>'+escape(v||'Not specified')+'</option>').join('')+'</select>';
+function renderAnchor(s){
+ const a=liveAnchor=anchorFor(evs(),localDateKey(),Date.now(),s.projection.sessions);
+ const root=$('#anchor-strip');
+ root.innerHTML=a?'<button data-view="Control" class="anchor-mini" title="Open Control"><span>'+escape(a.goal.description)+' · '+a.goal.progress+'%</span><b id="anchor-elapsed"></b><i class="progress-track"><i id="mini-fill" class="progress-fill"></i></i><i class="progress-track"><i class="progress-fill" style="width:'+a.goal.progress+'%"></i></i></button>':'';
+ if(view==='Plan')main.innerHTML='<div class="daily-set"><strong>Today’s anchor</strong>'+button2('anchor',a?'Edit anchor':'Choose anchor')+'</div>'+main.innerHTML;
+ if(view==='Control'){
+  main.innerHTML='<section class="card anchor-card"><div class="pair"><span class="eyebrow">Today’s anchor</span>'+button2('anchor',a?'Edit':'Choose anchor')+'</div>'+
+  (a?'<h2>'+escape(a.goal.description)+'</h2><div id="anchor-label" class="small"></div><div class="progress-track"><div id="anchor-fill" class="progress-fill"></div></div><p class="small">Project progress · '+a.goal.progress+'%</p><div class="progress-track"><div class="progress-fill" style="width:'+a.goal.progress+'%"></div></div>'+
+  (a.goal.progress<100&&s.type!=='Active'?button2('reconnect','Reconnect · 5 min','','primary'):''):'')+'</section>'+main.innerHTML;
+ }
+ refreshAnchor(s);
+}
+function refreshAnchor(s){
+ anchorSecond=Math.floor(Date.now()/1000);
+ if(!liveAnchor)return;
+ const a=liveAnchor;
+ const start=+dateFromKey(localDateKey()),end=Date.now();
+ const total=s.projection.sessions.reduce((n,x)=>x.achievementId===a.goal.id&&['Start','Focus'].includes(x.type)?n+Math.max(0,Math.min(end,x.end)-Math.max(start,x.start)):n,0);
+ a.elapsed=total;a.percent=Math.floor(100*total/(a.minutes*MIN));
+ const time=timerText(a.elapsed,false)+' / '+a.minutes+' min';
+ $('#anchor-elapsed').textContent=time;
+ if($('#anchor-label'))$('#anchor-label').textContent='Time today · '+time+' · '+a.percent+'%';
+ for(const id of ['#mini-fill','#anchor-fill'])if($(id))$(id).style.width=Math.min(100,a.percent)+'%';
+}
+function editAnchor(){
+ const day=localDateKey(),a=anchorFor(evs(),day),goals=plan().achievements.filter(x=>x.progress<100||x.id===a?.goal.id);
+ showDialog('Today’s anchor · '+day,formMarkup(field('Achievement','<select name="goalId"><option value="">No anchor</option>'+goals.map(x=>'<option value="'+attr(x.id)+'" '+(x.id===a?.goal.id?'selected':'')+'>'+escape(x.description)+' · '+x.context+'</option>').join('')+'</select>')+field('Daily time commitment (minutes)','<input type="number" name="minutes" min="1" max="1440" required value="'+(a?.minutes||60)+'">','Actual Start and Focus time for this achievement today.')),async fd=>{
+  if(day!==localDateKey())throw new Error('The day changed. Reopen Anchor.');
+  const goalId=fd.get('goalId')||null;
+  if(goalId&&!goals.some(x=>x.id===goalId))throw new Error('Choose a listed achievement.');
+  await commit('AnchorSet',{day,goalId,minutes:Number(fd.get('minutes'))});closeDialog(false);
+ });
+}
+function fastEntry(type,pending=null){
+ const input=pending?'<p>'+escape(pending.title)+'</p>':field('Title',textarea('title','','required maxlength="1000" rows="2" placeholder="What will I work on?"'));
+ showDialog(type+' · Fast Entry',formMarkup(input+(type==='Start'?'<p>5 min</p>':durationField(type)),'Begin '+type),async fd=>{
+  const title=pending?.title||String(fd.get('title')||'').trim();
+  if(!title)throw new Error('Enter a title.');
+  const plannedMinutes=type==='Start'?5:fd.get('duration')==='custom'?Number(fd.get('customMinutes')):Number(fd.get('duration'));
+  if(!minutesValid(plannedMinutes))throw new Error('Enter 1 to 1440 whole minutes.');
+  const fastId=pending?.fastId||crypto.randomUUID();
+  await commitMany([...(pending?[]:[{kind:'FastAdded',fields:{fastId,title}}]),{kind:'SessionStarted',fields:{fastId,sessionId:crypto.randomUUID(),type,plannedMinutes,labelSnapshot:title}}]);
+  closeDialog(false);setView('Control');
+ });
+ $('#duration-choice')?.addEventListener('change',e=>$('#custom-duration').hidden=e.target.value!=='custom');
+ di.querySelector('textarea')?.focus();
+}
+function renderInbox(){
+ const items=fastList(evs());
+ if(items.length)main.innerHTML='<section class="card"><h2>Fast Entry</h2>'+items.map(x=>'<div class="pair"><span>'+escape(x.title)+'</span>'+button2('classify','Edit',x.fastId)+'</div>').join('')+'</section>'+main.innerHTML;
+}
+function classify(id){
+ const item=fastList(evs()).find(x=>x.fastId===id);if(!item)return;
+ chooseEntity({title:item.title,id});
+}
+function chooseEntity(origin){
+ showDialog('Add to Plan','<p class="park-text">'+escape(origin.title)+'</p><div class="actions">'+['Achievement','Recurrence'].map(k=>'<button class="secondary" type="button" data-action="class-kind" data-kind="'+k+'">'+k+'</button>').join('')+'</div>',null,origin.back);
+ di.querySelectorAll?.('[data-action="class-kind"]').forEach(b=>b.onclick=()=>{
+  const edit=b.dataset.kind==='Achievement'?openEditAchievement:openEditRecurrence;
+  edit(null,origin.context||selectedContext(),null,origin);
+  dialogClose=origin.back||null;
+ });
+}
+async function saveEntity(kind,id,patch,origin){
+ if(!origin)return commit(kind,{entityId:id,patch});
+ const entityId=origin.id;
+ if(plan().achievements.concat(plan().recurrences).some(a=>a.id===entityId))throw new Error('Already added. Reopen Plan.');
+ const list=[{kind,fields:{entityId,patch}}];
+ if(origin.park){
+  if(parkList(evs()).find(x=>x.parkId===origin.park.parkId)?.status!=='Open')throw new Error('This thought has already been processed.');
+  list.push({kind:'ParkReviewed',fields:{...origin.park,context:patch.context,result:'Transferred',linkId:entityId,linkType:kind.startsWith('Achievement')?'Achievement':'Recurrence'}});
+ }
+ await commitMany(list);
+}
+function capturePark(){
+ const at=Date.now(),s=currentState(evs(),at);if(s.type!=='Active')return;
+ const a=s.session;
+ showDialog('Mind Park','<form class="form"><p class="small muted">'+clock(at)+' · '+escape(a.type)+' · '+escape(a.labelSnapshot)+'</p>'+
+ textarea('thought','','aria-label="Thought" required maxlength="20000" placeholder="What caught my attention?"')+
+ '<div class="form-error" role="alert"></div><div class="park-pair"><button type="submit" class="negative" name="polarity" value="Negative">− Negative</button><button type="submit" class="positive" name="polarity" value="Positive">+ Positive</button></div><button type="button" data-action="dialog-close" class="ghost">Cancel</button></form>',async fd=>{
+  const text=String(fd.get('thought')||'').trim(),polarity=fd.get('polarity');
+  if(!text||!['Negative','Positive'].includes(polarity))throw new Error('Write the thought and select its polarity.');
+  await commit('ParkCaptured',{parkId:crypto.randomUUID(),sessionId:a.sessionId,type:a.type,labelSnapshot:a.labelSnapshot,sessionStart:a.start,polarity,text,context:a.context||'',projectId:a.achievementId||a.recurrenceId||a.fastId||null},at);
+  closeDialog(false);toast('Thought saved.');
+ });
+ di.querySelector('textarea')?.focus();
+}
+const parkTime=p=>clock(p.timestamp)+' · '+p.type+' · '+timerText(p.timestamp-p.sessionStart,false)+' elapsed';
+function parkMarkers(start,end){
+ return historyParks.filter(p=>p.timestamp>=start&&p.timestamp<end).map(p=>'<button class="interrupt" style="left:'+100*(p.timestamp-start)/(end-start)+'%" data-action="edit-park" data-id="'+attr(p.parkId)+'" title="Mind Park · '+clock(p.timestamp)+'" aria-label="Mind Park '+clock(p.timestamp)+'"></button>').join('');
+}
+function parkHistory(from,to){
+ const period=historyParks.filter(p=>localDateKey(p.timestamp)>=from&&localDateKey(p.timestamp)<to);
+ const filtered=(parkAll?historyParks:period).filter(p=>parkFilter==='All'||p.status===parkFilter).reverse();
+ const count=fn=>period.filter(fn).length;
+ const noiseClosed=historyParks.filter(p=>p.resolution==='Noise'&&localDateKey(p.closed)>=from&&localDateKey(p.closed)<to).length;
+ return '<div class="section-title"><h2>Mind Park</h2></div><section class="card"><h3>Interruptions · '+period.length+' this '+historyMode+'</h3><p class="small muted">Positive '+count(x=>x.polarity==='Positive')+' · Negative '+count(x=>x.polarity==='Negative')+'</p><p class="small muted">Noise closed during this period · '+noiseClosed+'</p><p class="small muted">Outcomes of thoughts captured in this period · Noise '+count(x=>x.resolution==='Noise')+' · Direct '+count(x=>x.resolution==='Resolved directly')+' · Action '+count(x=>x.resolution==='Action completed')+'</p><div class="park-filters">'+['All','Open','Closed','Transferred'].map(k=>'<button class="'+(k===parkFilter?'secondary':'ghost')+'" aria-pressed="'+(k===parkFilter)+'" data-action="filter-park" data-filter="'+k+'">'+k+'</button>').join('')+'</div><label class="check"><input type="checkbox" id="park-all" '+(parkAll?'checked':'')+'> Browse all dates</label>'+
+ filtered.map(p=>'<button class="park-row" data-action="edit-park" data-id="'+attr(p.parkId)+'"><small>'+localDateKey(p.timestamp)+' · '+parkTime(p)+'</small><span>'+escape(p.text)+'</span><small>'+p.polarity+' · '+p.status+(p.resolution?' · '+p.resolution:'')+(p.context?' · '+p.context:'')+'</small></button>').join('')+(filtered.length?'':'<p class="empty">No thoughts in this selection.</p>')+'</section>';
+}
+function editPark(id,draft=null){
+ const p=parkList(evs()).find(x=>x.parkId===id);if(!p)return;
+ const linked=p.linkId&&plan().achievements.concat(plan().recurrences).find(a=>a.id===p.linkId);
+ const available=plan().recurrences.filter(x=>x.active);
+ const info='<p class="small muted">'+localDateKey(p.timestamp)+' · '+parkTime(p)+'</p><p>'+escape(p.labelSnapshot)+' · '+p.polarity+'</p><p class="park-text">'+escape(p.text)+'</p><p>'+p.status+(p.resolution?' · '+p.resolution:'')+(p.closed?' · '+contextTime(p.closed):'')+'</p>';
+ const choices=p.status==='Open'?'<div class="park-pair"><button class="secondary" type="submit" name="result" value="Noise">Noise</button><button class="secondary" type="submit" name="result" value="Resolved directly">Resolved directly</button></div><button class="secondary" type="submit" name="result" value="Plan">Add to Plan</button>'+
+ (available.length?field('Or link an existing recurrence','<select name="existing"><option value="">Select activity</option>'+available.map(r=>'<option value="'+attr(r.id)+'">'+escape(r.label)+'</option>').join('')+'</select>')+'<button class="ghost" type="submit" name="result" value="Link">Link recurrence</button>':''):linked?button2('link-plan','Open in Plan · '+(linked.description||linked.label),linked.id):'';
+ showDialog('Mind Park',info+formMarkup(field('Context',select2('context',['',...CONTEXTS],draft?.context??p.context))+field('Remark (optional)',textarea('note',draft?.note??p.note,'maxlength="20000"')), 'Save',choices),async fd=>{
+  const result=fd.get('result')||'Open',fields={parkId:id,context:String(fd.get('context')||''),note:String(fd.get('note')||'').trim(),result};
+  if(result==='Plan')return chooseEntity({title:p.text,context:fields.context,id:'park-'+id,park:fields,back:()=>editPark(id,fields)});
+  if(result==='Link'){
+   const rec=available.find(r=>r.id===fd.get('existing'));if(!rec)throw new Error('Select an activity.');
+   Object.assign(fields,{result:'Transferred',linkId:rec.id,linkType:'Recurrence',context:fields.context||rec.context});
+  }
+  await commit('ParkReviewed',fields);closeDialog(false);
+ });
+}
+function linkPlan(id){
+ const a=plan().achievements.find(x=>x.id===id);
+ if(a)return openEditAchievement(id);
+ if(plan().recurrences.some(r=>r.id===id))return openEditRecurrence(id);
+ toast('This link is unavailable. Sync both devices and try again.',true);
+}
+function reviewButton(day){
+ const body=dayNote(evs(),day);
+ return (body?'<p class="park-text">'+escape(body)+'</p>':'')+(day<localDateKey()?'<button class="ghost" data-action="daily-review" data-day="'+day+'">Edit reflections</button>':'<p class="small muted">Daily reflection opens after midnight.</p>');
+}
+function openDailyReview(day){
+ if(day>=localDateKey())return;
+ showDialog('Daily reflection · '+day,formMarkup('<ol class="guide"><li>What did I achieve today and what helped me?</li><li>How did I feel before I started, and what changed once I began?</li><li>What first step do I want to take tomorrow?</li></ol>'+textarea('text',dayNote(evs(),day),'aria-label="Daily reflection" maxlength="20000"')),async fd=>{
+  await commit('DayReflected',{day,text:String(fd.get('text')||'')});closeDialog(false);
+ });
+}
+function editGoalNote(day,id){
+ const a=achievementDay(evs(),day).find(x=>x.id===id);if(!a)return;
+ showDialog(a.description+' · '+day,formMarkup(field('Reflection',textarea('text',a.reflection,'maxlength="20000"'))),async fd=>{
+  await commit('DailyAchievementReflected',{day,achievementId:id,text:String(fd.get('text')||'')});closeDialog(false);
+ });
+}
+
 function openSettings(){
  const s=plan().settings, tf=(k,l)=>field(l,'<input type="time" required name="'+k+'" value="'+timeInput(s[k])+'">');
  showDialog('Day Boxing',formMarkup('<p>Workdays follow these windows. Weekend is Personal except the free interval. No activity is blocked by context.</p><div class="form-grid">'+tf('freeEnd','Free ends')+tf('workStart','Work starts')+tf('workEnd','Work ends')+tf('personalEvening','Personal starts')+tf('freeStart','Free starts')+'</div><div class="settings-group"><h3>History reporting window</h3><div class="form-grid">'+tf('reportStart','From')+tf('reportEnd','To')+'</div></div>','Save settings','<div class="actions"><button type="button" class="ghost" data-action="reset-settings">Restore default times</button></div>'),async fd=>{
@@ -437,11 +589,20 @@ function backupRestore(){
   state=await mergeLocal(bundle);closeDialog(false);render();toast('Backup merged.');
  });
 }
-function about(){showDialog('About Mind Focus','<p>Mind Focus v1.31 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
+function about(){showDialog('About Mind Focus','<p>Mind Focus v2.0 · Mind Project</p><p>Awareness without judgment. Action without perfection. Recovery without guilt.</p><p>Data is local unless you explicitly Sync or export. Browser storage can be cleared; keep an encrypted backup or use Sync. Precise background audio is not guaranteed by browsers. This is a self-management tool, not a medical assessment.</p><div class="actions"><button class="danger" data-action="reset-local">Reset local records</button></div>');}
 async function dispatch(el){
  const action=el.dataset.action;if(!action)return;
  if(syncing&&['sync-settings','forget-credentials','lock','reset-local'].includes(action)){toast('Wait for Sync to finish before changing credentials or resetting data.',true);return;}
  switch(action){
+  case 'anchor':return editAnchor();
+  case 'reconnect':{const a=anchorFor(evs(),localDateKey());if(a&&a.goal.progress<100)return beginSession('Start',{achievementId:a.goal.id});return;}
+  case 'park':return capturePark();
+  case 'filter-park':parkFilter=el.dataset.filter;render();break;
+  case 'edit-park':return editPark(el.dataset.id);
+  case 'fast':return fastEntry(el.dataset.type);
+  case 'classify':return classify(el.dataset.id);
+  case 'link-plan':return linkPlan(el.dataset.id,el.dataset.kind);
+  case 'goal-note':return editGoalNote(el.dataset.day,el.dataset.id);
   case 'timer-sound':{
    soundEnabled=!soundEnabled;
    try{window.localStorage.setItem(soundKey,soundEnabled?'on':'off');}catch{toast('Timer Sound preference applies to this session only.');}
@@ -491,12 +652,15 @@ async function dispatch(el){
 }
 document.addEventListener('pointerdown',establishAudio,{capture:true,passive:true});
 document.addEventListener('keydown',establishAudio,{capture:true});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target?.tagName==='INPUT'&&e.target.type==='text'&&e.target.form&&!e.isComposing)e.preventDefault();
+});
 document.addEventListener('click',async e=>{
  const el=e.target.closest('button');if(!el||el.disabled)return;establishAudio();
  if(el.dataset.view){closeDialog(false);setView(el.dataset.view,true);return;}
  if(!el.dataset.action)return;
  // Guard quick double taps while a write is pending, but never block opening a dialog or editing.
- if(el.dataset.action==='end-session'||el.dataset.action==='intention'||(el.dataset.action==='choose'&&['Rest','Intention'].includes(el.dataset.type))){
+ if(el.dataset.action==='reconnect'||el.dataset.action==='end-session'||el.dataset.action==='intention'||(el.dataset.action==='choose'&&['Rest','Intention'].includes(el.dataset.type))){
   if(saveBusy)return;saveBusy=true;try{await dispatch(el);}catch(err){toast(errorMessage(err),true);}finally{saveBusy=false;}return;
  }
  try{await dispatch(el);}catch(err){toast(errorMessage(err),true);}
@@ -504,13 +668,21 @@ document.addEventListener('click',async e=>{
 dlg.addEventListener('cancel',e=>{e.preventDefault();closeDialog();});
 dlg.addEventListener('submit',async e=>{
  e.preventDefault();if(!dialogHandler||saveBusy)return;saveBusy=true;const handler=dialogHandler,form=e.target,submit=form.querySelector('button[type="submit"]'),err=form.querySelector('.form-error');if(submit)submit.disabled=true;if(err)err.textContent='';
- try{await handler(new FormData(form));}catch(ex){if(err&&form.isConnected)err.textContent=errorMessage(ex);else toast(errorMessage(ex),true);}finally{saveBusy=false;if(submit&&submit.isConnected)submit.disabled=false;}
+ try{const fd=new FormData(form);if(e.submitter?.name)fd.set(e.submitter.name,e.submitter.value);await handler(fd);}catch(ex){if(err&&form.isConnected)err.textContent=errorMessage(ex);else toast(errorMessage(ex),true);}finally{saveBusy=false;if(submit&&submit.isConnected)submit.disabled=false;}
+});
+document.addEventListener('input',e=>{
+ if(e.target.id!=='volume')return;
+ volume=Number(e.target.value)/100;
+ try{window.localStorage.setItem(soundKey+'.volume',String(volume));}catch{}
+ if(state)updateSound(getState());
 });
 document.addEventListener('change',e=>{
+ if(e.target.id==='park-all'){parkAll=e.target.checked;render();return;}
  if(e.target.id==='history-date'&&e.target.value){historyDay=e.target.value>localDateKey()?localDateKey():e.target.value;render();}
  if(e.target.id==='overnight'){overnight=e.target.checked;render();}
 });
 function updateClock(s){
+ if(liveAnchor&&s.type==='Active'&&['Focus','Start'].includes(s.session.type)&&$('#anchor-elapsed')&&Math.floor(Date.now()/1000)!==anchorSecond)refreshAnchor(s);
  const v=residentTimer(s),str=timerText(v.ms,v.countdown),h=$('#header-clock');if(h)h.textContent=str;
  $('#resident-timer').setAttribute('aria-label',v.label+' '+str+(v.countdown?' remaining':' elapsed')+'. Open Control');
  if(s.type!=='Active')return;
@@ -527,7 +699,7 @@ function tick(){
  updateSound(s);
  const finishedIntention=observedActive&&s.projection.sessions.some(x=>x.sessionId===observedActive&&x.type==='Intention'&&x.natural);
  if(finishedIntention&&view==='Plan')setView('Control');
- else if(key!==observedKey||day!==localDate||ctx!==lastPlanContext){render();}
+ else if(key!==observedKey||day!==localDate||ctx!==lastPlanContext){if(day!==localDate&&historyDay===localDate)historyDay=day;render();}
  else updateClock(s);
  lastTick=n;localDate=day;observe(s);maybeSessionPrompt(s);
 }

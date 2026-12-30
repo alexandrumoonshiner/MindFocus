@@ -49,3 +49,43 @@ dialog{background:#1c282e;border:1px solid #4b6065;color:var(--text);border-radi
 @media(max-width:600px){.resident-timer{min-width:102px}.timer-tools{gap:6px}}
 @media(max-width:385px){.topbar .mark{display:none}.brand-name{font-size:16px}}
 @media(max-width:315px){.brand-name{white-space:normal}}
+
+/* Mind Focus 2.0 */
+.topbar{flex-wrap:wrap;row-gap:7px}
+#volume{width:96px;min-height:36px;margin:0;padding:0;accent-color:var(--accent)}
+#anchor-strip{flex:1 0 100%;min-width:0}
+#anchor-strip:empty{display:none}
+.anchor-mini,.pair,.daily-set,.park-pair,.park-filters{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.anchor-mini,.park-button,.fast{width:100%;margin-top:8px;color:var(--accent);background:#1b302a;border:1px solid #446453}
+.anchor-mini{margin:0;padding:9px 13px;font-size:13px;flex-wrap:wrap;row-gap:6px}
+.anchor-mini span{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.anchor-mini .progress-track,.anchor-card .progress-track{display:block;max-width:none;flex:0 0 100%;height:6px;margin:0}
+.anchor-mini .progress-fill{display:block}
+.anchor-card .progress-track{margin:8px 0 12px}
+.anchor-card h2,.pair span,.park-row,.park-text,#dialog-title{overflow-wrap:anywhere}
+.anchor-card h2{margin-bottom:10px}
+.anchor-card,.daily-set{margin:0 auto 15px;max-width:680px}
+.anchor-card .primary,.park-pair button{flex:1;width:100%}
+.park-button{min-height:50px;margin-top:12px}
+.interrupt{position:absolute;top:3%;height:55%;width:11px;min-height:0;transform:translateX(-50%);border:0;border-radius:0;padding:0;z-index:3;background:linear-gradient(to right,transparent 4px,#ff6868 4px 7px,transparent 7px)}
+.park-filters{flex-wrap:wrap;justify-content:flex-start;gap:4px;margin:10px 0}
+.park-filters button{padding:7px;font-size:13px}
+.park-row{display:grid;width:100%;text-align:left;gap:5px;border:0;border-radius:0;border-top:1px solid var(--line);background:transparent;padding:14px 0}
+.park-row small{color:var(--muted);font-size:12px;font-weight:400}
+.park-row span,.park-text{white-space:pre-wrap}
+.park-text{margin:10px 0;padding:12px;background:#142024;border-radius:10px}
+.negative{background:#402929;color:#ffbcb9}.positive{background:#204132;color:var(--accent)}
+.guide{margin:0;padding-left:22px;line-height:1.55}.guide li+li{margin-top:6px}
+.pair{padding:8px 0;min-width:0}
+button.edit-btn[data-action="goal-note"]{margin:7px 0}
+@media(max-width:520px){#volume{width:64px}.topbar .mark,.brand-sub{display:none}.brand-name{font-size:16px}.timer-tools{gap:4px}}
+@media(max-width:370px){#volume{width:48px}.brand-name{font-size:14px;white-space:normal}.brand{flex:1}.timer-tools .resident-timer{min-width:88px}}
+.park-button{display:block;max-width:650px;margin:12px auto 0}
+.park-row small{color:var(--muted)}
+.anchor-card .progress-fill,.anchor-mini .progress-fill{background:var(--accent)}
+.anchor-mini b{font-size:12px;font-weight:600;white-space:nowrap}
+.daily-set{margin-bottom:14px}
+.park-pair{flex-wrap:wrap}.park-pair button{min-width:108px}
+#volume{border:0;background:transparent;cursor:pointer}
+@media(max-width:425px){.topbar .mark,.brand-sub{display:none}.brand-name{font-size:16px}.timer-tools{gap:4px}#volume{width:63px}}
+@media(max-width:360px){.topbar .brand-name{white-space:normal;font-size:14px}.topbar .brand{flex:1}#volume{width:47px}}

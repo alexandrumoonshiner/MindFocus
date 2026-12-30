@@ -129,9 +129,9 @@ const modernSession=(type,t,min,fields={},dev='PC')=>({...session(type,t,min,fie
 test('v1 to v2 migration preserves every legacy event and rejects future schemas',()=>{
  const f=session('Focus',T,30),r=session('Rest',T+40*m,15),n=event('RestRecorded',T+56*m,{sessionId:r.sessionId,narrative:'Legacy reflection'});
  const old={schemaVersion:1,events:[f,r,n],conflicts:[]};const fresh=migrateBundle(old);
- assert.equal(fresh.schemaVersion,3);assert.deepEqual(fresh.events,old.events);assert.deepEqual(migrateBundle(fresh),fresh);
+ assert.equal(fresh.schemaVersion,VERSION);assert.deepEqual(fresh.events,old.events);assert.deepEqual(migrateBundle(fresh),fresh);
  assert.equal(mergeBundles(old,fresh).events.length,3);assert.equal(pendingChecks(projectSessions(fresh.events,T+60*m)).length,0);
- assert.throws(()=>migrateBundle({schemaVersion:4,events:[],conflicts:[]}));
+ assert.throws(()=>migrateBundle({schemaVersion:5,events:[],conflicts:[]}));
  assert.throws(()=>validateBundle({schemaVersion:1,events:[modernSession('Between',T,210)],conflicts:[]}));
  const h=historyFor(fresh.events,localDateKey(T),localDateKey(T+24*60*m),T+60*m);
  assert.equal(h.reflections[0].text,'Legacy reflection');
@@ -208,8 +208,8 @@ test('Foreground expiration monitor emits once for each of the seven timers and 
 test('Remote schema 1 migrates to schema 2 with no duplicate events, then repeat sync does not write',async()=>{
  const b={schemaVersion:1,events:[ach('A')],conflicts:[]},secret='test legacy secret',remote={sha:'old',envelope:await encrypt(b,secret)};
  let puts=0;const client={verify:async()=>{},get:async()=>remote,put:async(envelope,sha)=>{assert.equal(sha,remote.sha);remote.envelope=envelope;remote.sha='new';puts++;return{ok:true,sha:'new'};}};
- const result=await synchronize({client,secret,readLocal:async()=>b});assert.equal(puts,1);assert.equal(result.bundle.schemaVersion,3);
- assert.deepEqual(result.bundle.events,b.events);assert.equal((await decodeBundle(remote.envelope,secret )).schemaVersion,3);
+ const result=await synchronize({client,secret,readLocal:async()=>b});assert.equal(puts,1);assert.equal(result.bundle.schemaVersion,VERSION);
+ assert.deepEqual(result.bundle.events,b.events);assert.equal((await decodeBundle(remote.envelope,secret )).schemaVersion,VERSION);
  await synchronize({client,secret,readLocal:async()=>result.bundle});assert.equal(puts,1);
 });
 test('Sync errors identify repository, branch, read, write and network without revealing token',async()=>{

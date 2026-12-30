@@ -8,7 +8,7 @@ function audio(){
  const ctx={sampleRate:44100,currentTime:4,state:'running',destination:{},
   createBuffer(ch,length,rate){
    const data=new Float32Array(length);
-   return {getChannelData:()=>data,duration:length/rate};
+   return {getChannelData:()=>data,duration:length/rate,sampleRate:rate};
   },
   createBufferSource(){
    const node={connect(){},disconnect(){},start(t,offset){this.t=t;this.offset=offset;},stop(t){this.stopAt=t??0;}};
@@ -66,4 +66,21 @@ test('Context suspension and clock drift discard stale audio, with no late alarm
  ctx.state='suspended';update(ctx,active(),26000,true);
  assert(tones.every(n=>n.stopAt===0));ctx.state='running';update(ctx,completed,61000,true);
  assert.equal(tones.length,6);assert.equal(loops.length,2);
+});
+
+test('Focus alternates mechanical sounds, marks each 300s, slider affects only ticks',()=>{
+ const {ctx,loops,tones}=audio(),update=createTickPlayer();
+ const s=active('long','Focus');s.session.plannedEnd=900000;
+ let volume;const create=ctx.createGain;
+ ctx.createGain=()=>{volume=create();return volume;};
+ update(ctx,s,0,true,.15);
+ const loop=loops[0],arr=loop.buffer.getChannelData(0),rate=loop.buffer.sampleRate;
+ assert.equal(loop.loopEnd,300);assert.equal(loop.t+299,304);
+ assert.notDeepEqual(arr.slice(rate,rate+60),arr.slice(299*rate,299*rate+60));
+ assert.equal(volume.gain.value,.15);update(ctx,s,0,true,.8);
+ assert.equal(volume.gain.value,.8);assert.equal(tones.length,3);
+ update(ctx,s,0,false);assert.equal(loop.stopAt,0);
+ ctx.currentTime=303.5;update(ctx,s,299500,true);
+ assert.equal(loops[1].offset,299);assert.equal(loops[1].t,304);
+ assert.equal(tones[0].t,904);assert.equal(tones.length,3);
 });
